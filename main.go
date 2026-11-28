@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -127,22 +128,34 @@ func fetchDepartures(station string) ([]departure, error) {
 }
 
 func printDepartures(departures []departure) int {
-	printed := 0
+	type timedDeparture struct {
+		departure
+		dep time.Time
+	}
+
+	timed := make([]timedDeparture, 0, len(departures))
 	for _, d := range departures {
 		dep, ok := departureTime(d)
 		if !ok {
 			continue
 		}
+		timed = append(timed, timedDeparture{departure: d, dep: dep})
+	}
 
-		remaining := time.Until(dep)
+	// Show the soonest departure first.
+	sort.SliceStable(timed, func(i, j int) bool {
+		return timed[i].dep.Before(timed[j].dep)
+	})
+
+	for _, d := range timed {
+		remaining := time.Until(d.dep)
 		countdown := fmt.Sprintf("%d'", int(remaining.Minutes()))
 		if remaining < 0 {
 			countdown = "🚆"
 		}
-		fmt.Printf("%s %s %s\n", lineLabel(d), d.To, countdown)
-		printed++
+		fmt.Printf("%s %s %s\n", lineLabel(d.departure), d.departure.To, countdown)
 	}
-	return printed
+	return len(timed)
 }
 
 // departureTime prefers real-time data, then the scheduled timestamp.

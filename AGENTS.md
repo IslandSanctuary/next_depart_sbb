@@ -6,9 +6,9 @@
 
 ```
 Station: peter-merian
-10 Dornach, Bahnhof 5'
-11 Basel, St-Louis Grenze 2'
 10 Rodersdorf, Station 🚆
+11 Basel, St-Louis Grenze 2'
+10 Dornach, Bahnhof 5'
 ```
 
 Each line shows: **Line**, **Direction**, and **minutes from now until departure** (`5'`). Departures already in the past show a 🚆 emoji instead of a countdown.
@@ -27,7 +27,7 @@ Each line shows: **Line**, **Direction**, and **minutes from now until departure
    - Use real-time when available: `stop.prognosis.departure` if present, otherwise the scheduled `stop.departureTimestamp` (Unix seconds).
    - Minutes = floor of time until departure (`int(time.Until(dep).Minutes())`).
    - Negative (past) departures print `🚆` instead of a minute count.
-4. **Output format**: `Line Direction minutes'` — e.g. `10 Dornach, Bahnhof 5'`.
+4. **Output format**: `Line Direction minutes'` — e.g. `10 Dornach, Bahnhof 5'`, ordered from the lowest number of minutes to the highest.
 
 ## Conventions
 
