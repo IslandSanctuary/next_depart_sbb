@@ -21,7 +21,7 @@ echo "peter-merian" | ./next_depart_sbb
 ^\S+ .+ (\d+'|🚆)$
 ```
 
-e.g. `10 Dornach, Bahnhof 5'` or `10 Rodersdorf, Station 🚆`. Exit code 0.
+e.g. `10 Dornach, Bahnhof 5'` or `10 Rodersdorf, Station 🚆`. The minute countdowns must be non-decreasing from top to bottom, with `🚆` (past) entries first. Exit code 0.
 
 ### 2. Partial / fuzzy station name
 
@@ -42,10 +42,10 @@ echo "Zürich HB" | ./next_depart_sbb
 ### 4. Unknown station
 
 ```sh
-echo "xyzzy-not-a-station" | ./next_depart_sbb; echo "exit=$?"
+echo "xyzzy" | ./next_depart_sbb; echo "exit=$?"
 ```
 
-**Pass:** a friendly message such as `No departures found for "xyzzy-not-a-station"` (no Go panic, no stack trace), exit code is non-zero.
+**Pass:** a friendly message such as `No departures found for "xyzzy"` (no Go panic, no stack trace), exit code is non-zero.
 
 ### 5. Empty input
 

@@ -35,10 +35,10 @@ description: Run the next_depart_sbb CLI app, which prompts for a station name a
 
 ```
 Station: peter-merian
-10 Dornach, Bahnhof 5'
+10 Rodersdorf, Station 🚆
 11 Basel, St-Louis Grenze 2'
 11 Basel, Dreispitz 4'
-10 Rodersdorf, Station 🚆
+10 Dornach, Bahnhof 5'
 10 Dornach, Bahnhof 8'
 ```
 
