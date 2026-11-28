@@ -1,0 +1,57 @@
+# AGENTS.md — next_depart_sbb
+
+## Project Overview
+
+`next_depart_sbb` is a single-file Go CLI app that asks for a station name and shows the next 5 departures from that station, in the style of a Swiss station departure board:
+
+```
+Station: peter-merian
+10 Dornach, Bahnhof 5'
+11 Basel, St-Louis Grenze 2'
+10 Rodersdorf, Station 🚆
+```
+
+Each line shows: **Line**, **Direction**, and **minutes from now until departure** (`5'`). Departures already in the past show a 🚆 emoji instead of a countdown.
+
+## Data Source
+
+- API: `https://transport.opendata.ch/v1/stationboard?station=<url-encoded name>&limit=5`
+- No API key required
+- Timetable data from opentransportdata.swiss; real-time data refreshed every ~30 seconds
+
+## Behavior Specification
+
+1. **Input**: Interactive prompt — print `Station: ` and read the station name from stdin.
+2. **Fetch**: `GET` the stationboard endpoint with `limit=5`.
+3. **Countdown logic**:
+   - Use real-time when available: `stop.prognosis.departure` if present, otherwise the scheduled `stop.departureTimestamp` (Unix seconds).
+   - Minutes = floor of time until departure (`int(time.Until(dep).Minutes())`).
+   - Negative (past) departures print `🚆` instead of a minute count.
+4. **Output format**: `Line Direction minutes'` — e.g. `10 Dornach, Bahnhof 5'`.
+
+## Conventions
+
+- **Standard library only** — no external dependencies.
+- **Single file**: all code lives in `main.go`.
+- The API's ISO timestamps use the layout `2006-01-02T15:04:05-0700` (offset like `+0100` without a colon).
+- Handle errors gracefully: HTTP failures, JSON parse errors, and empty stationboard (unknown station) should print a friendly message such as `No departures found for "xyz"` and exit non-zero.
+
+## Build & Run
+
+```sh
+# Build a binary
+go build -o next_depart_sbb .
+
+# Run (builds and runs in one step)
+go run .
+
+# Run non-interactively (pipe the station name)
+echo "peter-merian" | go run .
+```
+
+## Lint & Format
+
+```sh
+go vet ./...
+go fmt ./...
+```
