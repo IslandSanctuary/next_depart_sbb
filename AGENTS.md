@@ -55,3 +55,16 @@ echo "peter-merian" | go run .
 go vet ./...
 go fmt ./...
 ```
+
+## Development Tooling
+
+This repo ships its own agents and skills (under `.opencode/`):
+
+- **`reviewer` subagent** — read-only code review against this spec. Run it on changes before committing.
+- **`qa` subagent** — end-to-end smoke tests of the built binary against the live API. Run it after building.
+- **`run` skill** — how to run the app (including non-interactive piping of the station name).
+- **`build` skill** — vet/format checks, binary build, smoke test, cross-compilation.
+- **`test` skill** — the full smoke-test case list (happy path, fuzzy names, umlauts, unknown station, empty input, real-time sanity).
+- **`release` skill** — versioning, cross-compile, tagging, and GitHub release procedure.
+
+Typical loop: use `build` → `reviewer` on the diff → commit → `qa` on the built binary.
