@@ -2,20 +2,33 @@
 
 ## Project Overview
 
-`next_depart_sbb` is a single-file Go CLI app that asks for a station name, confirms which station is meant, and shows the next 5 departures, in the style of a Swiss station departure board:
+`next_depart_sbb` is a Go CLI with two modes:
 
-```
-Station: peter-merian
-Multiple stations found:
-  1) Basel, Peter-Merian
-  2) St. Peter-Molinis
-Choose station [1-2]: 1
-10 Rodersdorf, Station 🚆
-11 Basel, St-Louis Grenze 2'
-10 Dornach, Bahnhof 5'
-```
+1. **Interactive TUI** (default when stdin is a terminal): an ncurses-style
+   departure board built with [tview](https://github.com/rivo/tview) that
+   tracks a configurable set of stations. One bordered panel per station,
+   each showing the next 5 departures (`Line  Direction  Departs  In`), plus
+   a status bar with the last refresh time and per-station error markers.
 
-Each line shows: **Line**, **Direction**, and **minutes from now until departure** (`5'`). Departures already in the past show a 🚆 emoji instead of a countdown.
+   Keys: `a` add station (search → pick → saved to config), `d` delete the
+   focused station (saved), `r` refresh now, `tab`/`↑`/`↓` switch focus,
+   `q`/`Esc` quit.
+
+2. **One-shot mode** (`once [station...]`): the original prompt-and-print
+   behavior — look up a station, confirm/pick the match, print the next 5
+   departures as `Line Direction minutes'` lines:
+
+   ```
+   10 Rodersdorf, Station 🚆
+   11 Basel, St-Louis Grenze 2'
+   10 Dornach, Bahnhof 5'
+   ```
+
+   Each line shows: **Line**, **Direction**, and **minutes from now until
+   departure** (`5'`). Departures already in the past show a 🚆 emoji instead
+   of a countdown. When stdin is not a terminal and no subcommand is given,
+   the binary falls back to `once` automatically, so
+   `printf 'peter-merian\n1\n' | next_depart_sbb` keeps working.
 
 ## Data Source
 
@@ -26,7 +39,35 @@ Each line shows: **Line**, **Direction**, and **minutes from now until departure
 
 ## Behavior Specification
 
-1. **Input**: Interactive prompt — print `Station: ` and read the station name from stdin.
+### TUI mode
+
+1. **Config**: tracked stations live in the XDG config file
+   `~/.config/next_depart_sbb/config.json`:
+
+   ```json
+   { "stations": [ { "id": "8588071", "name": "Basel, Peter-Merian" } ] }
+   ```
+
+   - Missing file → start with an empty board and an empty-state hint (`press a`).
+   - Corrupt file → print a warning and start empty; never crash.
+   - Every add/delete is saved **atomically** (temp file + rename, mode 0600).
+2. **Refresh**: all stations are fetched concurrently every **60 s** (default;
+   overridable with `-refresh <duration>`), on startup, and on `r`. Countdowns
+   re-render locally every 1 s from cached timestamps — no network traffic.
+3. **Failure recovery**: a failed fetch never wipes a station's panel. The last
+   good rows stay on screen, the panel title gets a `⚠`, and the error appears
+   in the status bar; the next tick retries automatically. HTTP layer: 15 s
+   timeout, 3 attempts with backoff on network/5xx errors, no retry on 4xx.
+4. **Add-station flow**: modal input → locations search → numbered match list
+   → Enter selects → appended to config and saved immediately → board appears
+   and fetches right away.
+5. All UI mutations happen on the tview application goroutine
+   (`QueueUpdateDraw`); fetch goroutines only send results over a channel.
+
+### One-shot mode (`once`)
+
+1. **Input**: `once [station...]` uses the args as the query; without args it
+   prints `Station: ` and reads the station name from stdin.
 2. **Station lookup**: `GET` the locations endpoint and keep the station matches.
    - No matches: print `No stations found for "<name>"` and exit non-zero.
    - One match: print `Found: <name>` and ask `Use this station? [Y/n]:`; empty, `y`, or `yes` accepts, while `n` or `no` prompts for a station name again.
@@ -40,10 +81,17 @@ Each line shows: **Line**, **Direction**, and **minutes from now until departure
 
 ## Conventions
 
-- **Standard library only** — no external dependencies.
-- **Single file**: all code lives in `main.go`.
+- **File layout** (multi-file; the old single-file rule is retired):
+  - `main.go` — entry point, subcommand routing, flags
+  - `once.go` — one-shot mode (prompt/confirm/pick/print)
+  - `api.go` — opendata.ch client with retry/backoff, response types, departure helpers
+  - `config.go` — XDG config load/save (atomic writes)
+  - `tui.go` — tview UI, refresh loop, failure recovery
+- **Dependencies**: standard library plus `github.com/rivo/tview` and
+  `github.com/gdamore/tcell/v2` (already pinned in `go.mod`). No other
+  third-party dependencies.
 - The API's ISO timestamps use the layout `2006-01-02T15:04:05-0700` (offset like `+0100` without a colon).
-- Handle errors gracefully: HTTP failures, JSON parse errors, an empty station lookup, and an empty stationboard should print a friendly message such as `No stations found for "xyz"` or `No departures found for "xyz"` and exit non-zero.
+- Handle errors gracefully: HTTP failures, JSON parse errors, an empty station lookup, and an empty stationboard should print a friendly message such as `No stations found for "xyz"` or `No departures found for "xyz"` and exit non-zero (one-shot mode); the TUI keeps stale data and shows the error instead.
 
 ## Build & Run
 
@@ -51,10 +99,14 @@ Each line shows: **Line**, **Direction**, and **minutes from now until departure
 # Build a binary
 go build -o next_depart_sbb .
 
-# Run (builds and runs in one step)
-go run .
+# Run the TUI (terminal required)
+./next_depart_sbb
 
-# Run non-interactively (pipe the station name and selection)
+# Run one-shot mode (builds and runs in one step)
+go run . once
+printf 'peter-merian\n1\n' | go run . once
+
+# Non-interactively without the subcommand (stdin is not a terminal → once mode)
 printf 'peter-merian\n1\n' | go run .
 ```
 
@@ -63,6 +115,7 @@ printf 'peter-merian\n1\n' | go run .
 ```sh
 go vet ./...
 go fmt ./...
+go mod tidy   # after adding/removing imports
 ```
 
 ## Development Tooling
@@ -70,10 +123,10 @@ go fmt ./...
 This repo ships its own agents and skills (under `.opencode/`):
 
 - **`reviewer` subagent** — read-only code review against this spec. Run it on changes before committing.
-- **`qa` subagent** — end-to-end smoke tests of the built binary against the live API. Run it after building.
-- **`run` skill** — how to run the app (including non-interactively piping the station name and selection).
+- **`qa` subagent** — end-to-end smoke tests of the built binary against the live API (one-shot cases + a scripted TUI run). Run it after building.
+- **`run` skill** — how to run both modes (including non-interactively piping the station name and selection).
 - **`build` skill** — vet/format checks, binary build, smoke test, cross-compilation.
-- **`test` skill** — the full smoke-test case list (station selection, fuzzy names, umlauts, unknown station, empty input, real-time sanity).
+- **`test` skill** — the full smoke-test case list (one-shot cases + TUI smoke test).
 - **`release` skill** — versioning, cross-compile, tagging, and GitHub release procedure.
 
 Typical loop: use `build` → `reviewer` on the diff → commit → `qa` on the built binary.
