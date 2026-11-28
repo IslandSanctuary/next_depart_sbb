@@ -24,13 +24,13 @@ description: Build the next_depart_sbb Go CLI into a binary, including vet/forma
 
    The output binary is `next_depart_sbb` in the project root (already gitignored).
 
-3. Smoke-test the fresh binary by piping a station name:
+3. Smoke-test the fresh binary by piping a station name and the matching selection:
 
    ```sh
-   echo "peter-merian" | ./next_depart_sbb
+   printf 'peter-merian\n1\n' | ./next_depart_sbb
    ```
 
-   Expect five departure lines like `10 Dornach, Bahnhof 5'`. A network failure means the smoke test could not run — retry before assuming the build is broken.
+   Expect five departure lines like `10 Dornach, Bahnhof 5'`. `peter-merian` returns multiple matches, so the second line is the choice; if a query returns a single match, pipe `y` instead of a number. A network failure means the smoke test could not run — retry before assuming the build is broken.
 
 ## Optional: cross-compile
 
