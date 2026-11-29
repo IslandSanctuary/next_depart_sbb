@@ -214,3 +214,26 @@ func TestLineLabel(t *testing.T) {
 		})
 	}
 }
+
+func TestDepartureTimePrefersPrognosis(t *testing.T) {
+	scheduled := time.Date(2026, time.November, 29, 12, 0, 0, 0, time.Local)
+	prognosisTime := scheduled.Add(3 * time.Minute)
+
+	d := departure{Stop: stop{
+		DepartureTimestamp: int64Ptr(scheduled.Unix()),
+		Prognosis:          &prognosis{Departure: prognosisTime.Format(timeLayout)},
+	}}
+	got, ok := departureTime(d)
+	if !ok {
+		t.Fatal("departureTime() ok = false, want true")
+	}
+	if !got.Equal(prognosisTime) {
+		t.Fatalf("departureTime() = %v, want %v", got, prognosisTime)
+	}
+
+	d.Stop.Prognosis = &prognosis{Departure: "not a timestamp"}
+	got, ok = departureTime(d)
+	if !ok || !got.Equal(scheduled) {
+		t.Fatalf("departureTime() = %v, %v, want scheduled %v", got, ok, scheduled)
+	}
+}

@@ -71,6 +71,9 @@ type boardResult struct {
 }
 
 func fetchStations(ctx context.Context, query string) ([]stationMatch, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
 	u, err := url.Parse(locationsURL)
 	if err != nil {
 		return nil, fmt.Errorf("building request URL: %w", err)
@@ -97,6 +100,9 @@ func fetchStations(ctx context.Context, query string) ([]stationMatch, error) {
 }
 
 func fetchDepartures(ctx context.Context, station stationMatch) ([]departure, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
 	u, err := url.Parse(stationboardURL)
 	if err != nil {
 		return nil, fmt.Errorf("building request URL: %w", err)
@@ -122,11 +128,11 @@ func fetchAllBoards(ctx context.Context, stations []stationMatch) []boardResult 
 	var wg sync.WaitGroup
 	for i, station := range stations {
 		wg.Add(1)
-		go func() {
+		go func(index int, station stationMatch) {
 			defer wg.Done()
 			departures, err := fetchDepartures(ctx, station)
-			results[i] = boardResult{Station: station, Departures: departures, Err: err}
-		}()
+			results[index] = boardResult{Station: station, Departures: departures, Err: err}
+		}(i, station)
 	}
 	wg.Wait()
 
@@ -181,6 +187,7 @@ func getJSON(ctx context.Context, rawURL string, target any) (retryable bool, er
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		return resp.StatusCode >= 500, fmt.Errorf("unexpected HTTP status %s", resp.Status)
 	}
 
@@ -252,6 +259,20 @@ func lineLabel(d departure) string {
 	default:
 		return category + number
 	}
+}
+
+var swissLocation = func() *time.Location {
+	location, err := time.LoadLocation("Europe/Zurich")
+	if err != nil {
+		return time.Local
+	}
+	return location
+}()
+
+// departureClock renders the scheduled clock time in Swiss local time,
+// regardless of the machine's timezone.
+func departureClock(dep time.Time) string {
+	return dep.In(swissLocation).Format("15:04")
 }
 
 func countdown(dep time.Time) string {

@@ -5,15 +5,21 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
 const defaultRefresh = 60 * time.Second
 
+var errFlagParse = errors.New("flag parse error")
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
+		}
+		if errors.Is(err, errFlagParse) {
+			os.Exit(2)
 		}
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -30,13 +36,23 @@ func run(args []string) error {
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
-		return err
+		if errors.Is(err, flag.ErrHelp) {
+			return err
+		}
+		// The flag package has already printed the error and usage.
+		return errFlagParse
 	}
 
 	rest := flags.Args()
 	if len(rest) > 0 {
 		switch rest[0] {
 		case "once":
+			if *refresh != defaultRefresh {
+				return errors.New("-refresh is only supported for the interactive board")
+			}
+			if len(rest) > 1 && strings.HasPrefix(rest[1], "-") {
+				return fmt.Errorf("once does not accept flags: %s", rest[1])
+			}
 			return runOnce(rest[1:])
 		default:
 			return fmt.Errorf("unknown command %q (expected \"once\")", rest[0])
