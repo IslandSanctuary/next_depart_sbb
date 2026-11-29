@@ -20,7 +20,7 @@ cd next_depart_sbb
 go build -o next_depart_sbb .
 ```
 
-Or install the latest tagged release directly:
+Or install the latest version directly:
 
 ```sh
 go install github.com/IslandSanctuary/next_depart_sbb@latest
@@ -60,9 +60,9 @@ cached departure times; only the periodic refresh talks to the network.
 - A failed fetch keeps the last good rows on screen, marks the panel title with
   `⚠`, and puts the error in the status bar. The next tick retries
   automatically.
-- HTTP requests have a 15 second timeout and three attempts with 500 ms / 1 s
-  backoff for network and 5xx errors. 4xx responses and malformed JSON fail
-  immediately.
+- Each HTTP attempt has a 15 second timeout; failures are retried up to three
+  times with 500 ms / 1 s backoff for network and 5xx errors. 4xx responses and
+  malformed JSON fail immediately.
 - A corrupt or unreadable config file prints a warning and starts with an empty
   board instead of crashing.
 

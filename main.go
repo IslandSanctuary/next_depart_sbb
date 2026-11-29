@@ -28,7 +28,7 @@ func main() {
 
 func run(args []string) error {
 	flags := flag.NewFlagSet("next_depart_sbb", flag.ContinueOnError)
-	refresh := flags.Duration("refresh", defaultRefresh, "refresh interval for the TUI")
+	refresh := flags.Duration("refresh", defaultRefresh, "refresh interval for the interactive board (TUI only)")
 	flags.Usage = func() {
 		fmt.Fprintf(flags.Output(), "Usage: %s [-refresh duration] [once [station...]]\n\n", flags.Name())
 		fmt.Fprintln(flags.Output(), "Without a subcommand the interactive departure board starts when stdin is a terminal; otherwise the one-shot mode runs.")
@@ -50,8 +50,10 @@ func run(args []string) error {
 			if *refresh != defaultRefresh {
 				return errors.New("-refresh is only supported for the interactive board")
 			}
-			if len(rest) > 1 && strings.HasPrefix(rest[1], "-") {
-				return fmt.Errorf("once does not accept flags: %s", rest[1])
+			for _, arg := range rest[1:] {
+				if strings.HasPrefix(arg, "-") {
+					return fmt.Errorf("once does not accept flags: %s", arg)
+				}
 			}
 			return runOnce(rest[1:])
 		default:
@@ -60,6 +62,9 @@ func run(args []string) error {
 	}
 
 	if !stdinIsTerminal() {
+		if *refresh != defaultRefresh {
+			return errors.New("-refresh is only supported for the interactive board")
+		}
 		return runOnce(nil)
 	}
 
