@@ -36,10 +36,6 @@ func runOnce(args []string) error {
 	if len(departures) == 0 {
 		return fmt.Errorf("No departures found for %q", station.Name)
 	}
-	if len(departures) > limit {
-		departures = departures[:limit]
-	}
-
 	if printed := printDepartures(departures); printed == 0 {
 		return fmt.Errorf("No departures found for %q", station.Name)
 	}
@@ -153,6 +149,9 @@ func readLine(scanner *bufio.Scanner, prompt string) (string, error) {
 
 func printDepartures(departures []departure) int {
 	timed := timedDepartures(departures)
+	if len(timed) > limit {
+		timed = timed[:limit]
+	}
 	for _, d := range timed {
 		fmt.Printf("%s %s %s\n", lineLabel(d.departure), d.departure.To, countdown(d.dep))
 	}
