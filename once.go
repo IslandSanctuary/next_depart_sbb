@@ -2,13 +2,12 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 var errNoInput = errors.New("no input provided")
@@ -17,19 +16,20 @@ var errNoInput = errors.New("no input provided")
 func runOnce(args []string) error {
 	scanner := bufio.NewScanner(os.Stdin)
 
+	ctx := context.Background()
 	query := strings.Join(args, " ")
 	var station stationMatch
 	var err error
 	if query != "" {
-		station, err = lookupStation(scanner, query)
+		station, err = lookupStation(ctx, scanner, query)
 	} else {
-		station, err = selectStation(scanner)
+		station, err = selectStation(ctx, scanner)
 	}
 	if err != nil {
 		return err
 	}
 
-	departures, err := fetchDepartures(station)
+	departures, err := fetchDepartures(ctx, station)
 	if err != nil {
 		return err
 	}
@@ -46,16 +46,16 @@ func runOnce(args []string) error {
 	return nil
 }
 
-func selectStation(scanner *bufio.Scanner) (stationMatch, error) {
+func selectStation(ctx context.Context, scanner *bufio.Scanner) (stationMatch, error) {
 	query, err := readStation(scanner)
 	if err != nil {
 		return stationMatch{}, err
 	}
-	return lookupStation(scanner, query)
+	return lookupStation(ctx, scanner, query)
 }
 
-func lookupStation(scanner *bufio.Scanner, query string) (stationMatch, error) {
-	matches, err := fetchStations(query)
+func lookupStation(ctx context.Context, scanner *bufio.Scanner, query string) (stationMatch, error) {
+	matches, err := fetchStations(ctx, query)
 	if err != nil {
 		return stationMatch{}, err
 	}
@@ -71,7 +71,7 @@ func lookupStation(scanner *bufio.Scanner, query string) (stationMatch, error) {
 		if confirmed {
 			return matches[0], nil
 		}
-		return selectStation(scanner)
+		return selectStation(ctx, scanner)
 	}
 
 	return pickStation(scanner, matches)
@@ -152,25 +152,7 @@ func readLine(scanner *bufio.Scanner, prompt string) (string, error) {
 }
 
 func printDepartures(departures []departure) int {
-	type timedDeparture struct {
-		departure
-		dep time.Time
-	}
-
-	timed := make([]timedDeparture, 0, len(departures))
-	for _, d := range departures {
-		dep, ok := departureTime(d)
-		if !ok {
-			continue
-		}
-		timed = append(timed, timedDeparture{departure: d, dep: dep})
-	}
-
-	// Show the soonest departure first.
-	sort.SliceStable(timed, func(i, j int) bool {
-		return timed[i].dep.Before(timed[j].dep)
-	})
-
+	timed := timedDepartures(departures)
 	for _, d := range timed {
 		fmt.Printf("%s %s %s\n", lineLabel(d.departure), d.departure.To, countdown(d.dep))
 	}
