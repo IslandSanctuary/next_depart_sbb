@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -56,8 +57,14 @@ type tui struct {
 	addDialog   *addDialog
 	lastRefresh time.Time
 
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	refreshRequests chan struct{}
 	refreshing      atomic.Bool
+	refreshPending  atomic.Bool
+	refreshMu       sync.Mutex
+	refreshCancel   context.CancelFunc
 }
 
 func runTUI(refreshInterval time.Duration) error {
@@ -71,6 +78,8 @@ func runTUI(refreshInterval time.Duration) error {
 	ui := newTUI(app, refreshInterval, cfg)
 
 	ctx, cancel := context.WithCancel(context.Background())
+	ui.ctx = ctx
+	ui.cancel = cancel
 	defer cancel()
 	go ui.run(ctx)
 
@@ -134,36 +143,76 @@ func (ui *tui) run(ctx context.Context) {
 		case <-ui.refreshRequests:
 			ui.requestRefresh(ctx)
 		case <-countdownTicker.C:
-			ui.app.QueueUpdateDraw(func() {
+			ui.queueUpdateDraw(func() {
 				ui.renderAll()
 			})
 		}
 	}
 }
 
-func (ui *tui) requestRefresh(ctx context.Context) {
+func (ui *tui) requestRefresh(parent context.Context) {
 	if !ui.refreshing.CompareAndSwap(false, true) {
+		ui.refreshPending.Store(true)
 		return
 	}
 
 	stations := ui.stationSnapshot()
 	if len(stations) == 0 {
 		ui.refreshing.Store(false)
-		ui.app.QueueUpdateDraw(func() {
+		ui.queueUpdateDraw(func() {
 			ui.lastRefresh = time.Now()
 			ui.updateStatus()
 		})
 		return
 	}
 
+	ctx, cancel := context.WithCancel(parent)
+	ui.refreshMu.Lock()
+	ui.refreshCancel = cancel
+	ui.refreshMu.Unlock()
+
 	started := time.Now()
 	go func() {
-		defer ui.refreshing.Store(false)
+		defer func() {
+			cancel()
+			ui.refreshMu.Lock()
+			ui.refreshCancel = nil
+			ui.refreshMu.Unlock()
+			ui.refreshing.Store(false)
+			if ui.refreshPending.Swap(false) && parent.Err() == nil {
+				ui.requestRefresh(parent)
+			}
+		}()
+
 		results := fetchAllBoards(ctx, stations)
-		ui.app.QueueUpdateDraw(func() {
+		ui.queueUpdateDraw(func() {
 			ui.applyResults(results, started)
 		})
 	}()
+}
+
+// cancelRefresh stops an in-flight board refresh, e.g. before quitting or
+// after deleting a station.
+func (ui *tui) cancelRefresh() {
+	ui.refreshMu.Lock()
+	defer ui.refreshMu.Unlock()
+	if ui.refreshCancel != nil {
+		ui.refreshCancel()
+		ui.refreshCancel = nil
+	}
+}
+
+// queueUpdateDraw schedules a UI mutation on the tview event loop unless the
+// application is already shutting down.
+func (ui *tui) queueUpdateDraw(fn func()) {
+	if ui.ctx != nil {
+		select {
+		case <-ui.ctx.Done():
+			return
+		default:
+		}
+	}
+	ui.app.QueueUpdateDraw(fn)
 }
 
 func (ui *tui) stationSnapshot() []stationMatch {
@@ -190,6 +239,9 @@ func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
 
 		state := ui.states[idx]
 		if result.Err != nil {
+			if errors.Is(result.Err, context.Canceled) {
+				continue
+			}
 			// Keep the last good rows and surface the failure in the title and
 			// status bar.
 			state.err = result.Err
@@ -339,7 +391,7 @@ func (ui *tui) handleKey(event *tcell.EventKey) *tcell.EventKey {
 
 	switch event.Key() {
 	case tcell.KeyEscape:
-		ui.app.Stop()
+		ui.stop()
 		return nil
 	case tcell.KeyTab, tcell.KeyDown:
 		ui.moveFocus(1)
@@ -351,7 +403,7 @@ func (ui *tui) handleKey(event *tcell.EventKey) *tcell.EventKey {
 
 	switch event.Rune() {
 	case 'q':
-		ui.app.Stop()
+		ui.stop()
 		return nil
 	case 'a':
 		ui.openAddDialog()
@@ -371,6 +423,17 @@ func (ui *tui) requestRefreshNow() {
 	case ui.refreshRequests <- struct{}{}:
 	default:
 	}
+}
+
+func (ui *tui) stop() {
+	if ui.addDialog != nil {
+		ui.closeAddDialog()
+	}
+	ui.cancelRefresh()
+	if ui.cancel != nil {
+		ui.cancel()
+	}
+	ui.app.Stop()
 }
 
 func (ui *tui) openAddDialog() {
@@ -452,7 +515,7 @@ func (d *addDialog) search(query string) {
 	ui := d.ui
 	go func() {
 		matches, err := fetchStations(ctx, query)
-		ui.app.QueueUpdateDraw(func() {
+		ui.queueUpdateDraw(func() {
 			if ui.addDialog != d || d.generation != generation {
 				return
 			}
@@ -523,6 +586,7 @@ func (ui *tui) deleteFocused() {
 		return
 	}
 
+	ui.cancelRefresh()
 	ui.setStations(stations)
 	ui.states = append(ui.states[:idx], ui.states[idx+1:]...)
 	if ui.focused >= len(ui.states) {
@@ -532,6 +596,7 @@ func (ui *tui) deleteFocused() {
 		ui.focused = 0
 	}
 	ui.rebuildBoard()
+	ui.requestRefreshNow()
 }
 
 func (ui *tui) updateStatus() {
