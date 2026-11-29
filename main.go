@@ -1,14 +1,13 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,12 +18,11 @@ const (
 	locationsURL    = "https://transport.opendata.ch/v1/locations"
 	timeLayout      = "2006-01-02T15:04:05-0700"
 	limit           = 5
+
+	defaultRefresh = 60 * time.Second
 )
 
-var (
-	errNoInput = errors.New("no input provided")
-	httpClient = &http.Client{Timeout: 15 * time.Second}
-)
+var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 type stationboardResponse struct {
 	Stationboard []departure `json:"stationboard"`
@@ -58,144 +56,51 @@ type prognosis struct {
 }
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	scanner := bufio.NewScanner(os.Stdin)
-
-	station, err := selectStation(scanner)
-	if err != nil {
+func run(args []string) error {
+	flags := flag.NewFlagSet("next_depart_sbb", flag.ContinueOnError)
+	refresh := flags.Duration("refresh", defaultRefresh, "refresh interval for the TUI")
+	flags.Usage = func() {
+		fmt.Fprintf(flags.Output(), "Usage: %s [-refresh duration] [once [station...]]\n\n", flags.Name())
+		fmt.Fprintln(flags.Output(), "Without a subcommand the interactive departure board starts when stdin is a terminal; otherwise the one-shot mode runs.")
+		fmt.Fprintln(flags.Output(), "\nFlags:")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
 		return err
 	}
 
-	departures, err := fetchDepartures(station)
-	if err != nil {
-		return err
-	}
-	if len(departures) == 0 {
-		return fmt.Errorf("No departures found for %q", station.Name)
-	}
-	if len(departures) > limit {
-		departures = departures[:limit]
+	rest := flags.Args()
+	if len(rest) > 0 {
+		switch rest[0] {
+		case "once":
+			return runOnce(rest[1:])
+		default:
+			return fmt.Errorf("unknown command %q (expected \"once\")", rest[0])
+		}
 	}
 
-	if printed := printDepartures(departures); printed == 0 {
-		return fmt.Errorf("No departures found for %q", station.Name)
+	if !stdinIsTerminal() {
+		return runOnce(nil)
 	}
-	return nil
+
+	// The interactive TUI arrives in a later step; keep the one-shot flow for
+	// bare terminal invocations until then.
+	_ = refresh
+	return runOnce(nil)
 }
 
 func stdinIsTerminal() bool {
 	info, err := os.Stdin.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
-func selectStation(scanner *bufio.Scanner) (stationMatch, error) {
-	for {
-		query, err := readStation(scanner)
-		if err != nil {
-			return stationMatch{}, err
-		}
-
-		matches, err := fetchStations(query)
-		if err != nil {
-			return stationMatch{}, err
-		}
-		if len(matches) == 0 {
-			return stationMatch{}, fmt.Errorf("No stations found for %q", query)
-		}
-
-		if len(matches) == 1 {
-			confirmed, err := confirmStation(scanner, matches[0])
-			if err != nil {
-				return stationMatch{}, err
-			}
-			if confirmed {
-				return matches[0], nil
-			}
-			continue
-		}
-
-		return pickStation(scanner, matches)
-	}
-}
-
-func confirmStation(scanner *bufio.Scanner, station stationMatch) (bool, error) {
-	fmt.Printf("Found: %s\n", station.Name)
-
-	for {
-		answer, err := readLine(scanner, "Use this station? [Y/n]: ")
-		if err != nil {
-			if errors.Is(err, errNoInput) {
-				return false, errors.New("no confirmation provided")
-			}
-			return false, fmt.Errorf("reading confirmation: %w", err)
-		}
-
-		switch strings.ToLower(answer) {
-		case "", "y", "yes":
-			return true, nil
-		case "n", "no":
-			return false, nil
-		default:
-			fmt.Println("Please answer y or n.")
-		}
-	}
-}
-
-func pickStation(scanner *bufio.Scanner, stations []stationMatch) (stationMatch, error) {
-	fmt.Println("Multiple stations found:")
-	for i, station := range stations {
-		fmt.Printf("  %d) %s\n", i+1, station.Name)
-	}
-
-	for {
-		answer, err := readLine(scanner, fmt.Sprintf("Choose station [1-%d]: ", len(stations)))
-		if err != nil {
-			if errors.Is(err, errNoInput) {
-				return stationMatch{}, errors.New("no station selected")
-			}
-			return stationMatch{}, fmt.Errorf("reading station choice: %w", err)
-		}
-
-		choice, err := strconv.Atoi(answer)
-		if err == nil && choice >= 1 && choice <= len(stations) {
-			return stations[choice-1], nil
-		}
-		fmt.Printf("Please enter a number between 1 and %d.\n", len(stations))
-	}
-}
-
-func readStation(scanner *bufio.Scanner) (string, error) {
-	station, err := readLine(scanner, "Station: ")
-	if err != nil {
-		if errors.Is(err, errNoInput) {
-			return "", errors.New("no station name provided")
-		}
-		return "", fmt.Errorf("reading station: %w", err)
-	}
-	if station == "" {
-		return "", errors.New("no station name provided")
-	}
-	return station, nil
-}
-
-func readLine(scanner *bufio.Scanner, prompt string) (string, error) {
-	fmt.Print(prompt)
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			return "", err
-		}
-		return "", errNoInput
-	}
-	if !stdinIsTerminal() {
-		fmt.Println()
-	}
-	return strings.TrimSpace(scanner.Text()), nil
 }
 
 func fetchStations(query string) ([]stationMatch, error) {
@@ -255,37 +160,6 @@ func getJSON(rawURL string, target any) error {
 	return json.NewDecoder(resp.Body).Decode(target)
 }
 
-func printDepartures(departures []departure) int {
-	type timedDeparture struct {
-		departure
-		dep time.Time
-	}
-
-	timed := make([]timedDeparture, 0, len(departures))
-	for _, d := range departures {
-		dep, ok := departureTime(d)
-		if !ok {
-			continue
-		}
-		timed = append(timed, timedDeparture{departure: d, dep: dep})
-	}
-
-	// Show the soonest departure first.
-	sort.SliceStable(timed, func(i, j int) bool {
-		return timed[i].dep.Before(timed[j].dep)
-	})
-
-	for _, d := range timed {
-		remaining := time.Until(d.dep)
-		countdown := fmt.Sprintf("%d'", int(remaining.Minutes()))
-		if remaining < 0 {
-			countdown = "🚆"
-		}
-		fmt.Printf("%s %s %s\n", lineLabel(d.departure), d.departure.To, countdown)
-	}
-	return len(timed)
-}
-
 // departureTime prefers real-time data, then the scheduled timestamp.
 func departureTime(d departure) (time.Time, bool) {
 	if d.Stop.Prognosis != nil && d.Stop.Prognosis.Departure != "" {
@@ -325,4 +199,12 @@ func lineLabel(d departure) string {
 	default:
 		return category + number
 	}
+}
+
+func countdown(dep time.Time) string {
+	remaining := time.Until(dep)
+	if remaining < 0 {
+		return "🚆"
+	}
+	return fmt.Sprintf("%d'", int(remaining.Minutes()))
 }
