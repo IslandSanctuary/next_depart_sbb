@@ -13,13 +13,27 @@ import (
 	"github.com/rivo/tview"
 )
 
-const panelHeight = 8
+const (
+	panelHeight = 8
+	addPageName = "add-station"
+)
 
 type stationState struct {
 	station    stationMatch
 	departures []timedDeparture
 	fetchedAt  time.Time
 	err        error
+}
+
+type addDialog struct {
+	ui         *tui
+	root       *tview.Grid
+	input      *tview.InputField
+	status     *tview.TextView
+	list       *tview.List
+	matches    []stationMatch
+	cancel     context.CancelFunc
+	generation int
 }
 
 type tui struct {
@@ -30,6 +44,7 @@ type tui struct {
 	cfg    config
 	states []*stationState
 
+	pages     *tview.Pages
 	header    *tview.TextView
 	boardArea *tview.Flex
 	empty     *tview.TextView
@@ -37,6 +52,9 @@ type tui struct {
 	root      *tview.Flex
 	panels    []*tview.Table
 	focused   int
+
+	addDialog   *addDialog
+	lastRefresh time.Time
 
 	refreshRequests chan struct{}
 	refreshing      atomic.Bool
@@ -56,7 +74,7 @@ func runTUI(refreshInterval time.Duration) error {
 	defer cancel()
 	go ui.run(ctx)
 
-	return app.SetRoot(ui.root, true).Run()
+	return app.SetRoot(ui.pages, true).Run()
 }
 
 func newTUI(app *tview.Application, refreshInterval time.Duration, cfg config) *tui {
@@ -85,6 +103,9 @@ func newTUI(app *tview.Application, refreshInterval time.Duration, cfg config) *
 		AddItem(ui.header, 1, 0, false).
 		AddItem(ui.boardArea, 0, 1, true).
 		AddItem(ui.status, 1, 0, false)
+
+	ui.pages = tview.NewPages()
+	ui.pages.AddPage("main", ui.root, true, true)
 
 	ui.states = make([]*stationState, 0, len(cfg.Stations))
 	for _, station := range cfg.Stations {
@@ -129,7 +150,8 @@ func (ui *tui) requestRefresh(ctx context.Context) {
 	if len(stations) == 0 {
 		ui.refreshing.Store(false)
 		ui.app.QueueUpdateDraw(func() {
-			ui.updateStatus(time.Now())
+			ui.lastRefresh = time.Now()
+			ui.updateStatus()
 		})
 		return
 	}
@@ -151,6 +173,12 @@ func (ui *tui) stationSnapshot() []stationMatch {
 	stations := make([]stationMatch, len(ui.cfg.Stations))
 	copy(stations, ui.cfg.Stations)
 	return stations
+}
+
+func (ui *tui) setStations(stations []stationMatch) {
+	ui.mu.Lock()
+	ui.cfg.Stations = stations
+	ui.mu.Unlock()
 }
 
 func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
@@ -177,7 +205,8 @@ func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
 		state.fetchedAt = fetchedAt
 		ui.renderPanel(idx)
 	}
-	ui.updateStatus(fetchedAt)
+	ui.lastRefresh = fetchedAt
+	ui.updateStatus()
 }
 
 func (ui *tui) stationIndex(id string) int {
@@ -198,7 +227,7 @@ func (ui *tui) rebuildBoard() {
 		ui.boardArea.AddItem(ui.empty, 0, 1, false)
 		ui.focused = 0
 		ui.app.SetFocus(ui.empty)
-		ui.updateStatus(time.Time{})
+		ui.updateStatus()
 		return
 	}
 
@@ -210,6 +239,7 @@ func (ui *tui) rebuildBoard() {
 		ui.boardArea.AddItem(panel, panelHeight, 0, false)
 		ui.renderPanel(i)
 	}
+
 	if ui.focused >= len(ui.panels) {
 		ui.focused = len(ui.panels) - 1
 	}
@@ -217,7 +247,7 @@ func (ui *tui) rebuildBoard() {
 		ui.focused = 0
 	}
 	ui.updateFocus()
-	ui.updateStatus(time.Time{})
+	ui.updateStatus()
 }
 
 func (ui *tui) renderAll() {
@@ -299,6 +329,14 @@ func (ui *tui) moveFocus(delta int) {
 }
 
 func (ui *tui) handleKey(event *tcell.EventKey) *tcell.EventKey {
+	if ui.pages.HasPage(addPageName) {
+		if event.Key() == tcell.KeyEscape {
+			ui.closeAddDialog()
+			return nil
+		}
+		return event
+	}
+
 	switch event.Key() {
 	case tcell.KeyEscape:
 		ui.app.Stop()
@@ -315,22 +353,193 @@ func (ui *tui) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	case 'q':
 		ui.app.Stop()
 		return nil
+	case 'a':
+		ui.openAddDialog()
+		return nil
+	case 'd':
+		ui.deleteFocused()
+		return nil
 	case 'r':
-		select {
-		case ui.refreshRequests <- struct{}{}:
-		default:
-		}
+		ui.requestRefreshNow()
 		return nil
 	}
 	return event
 }
 
-func (ui *tui) updateStatus(refreshedAt time.Time) {
+func (ui *tui) requestRefreshNow() {
+	select {
+	case ui.refreshRequests <- struct{}{}:
+	default:
+	}
+}
+
+func (ui *tui) openAddDialog() {
+	if ui.addDialog != nil {
+		return
+	}
+
+	dialog := &addDialog{ui: ui}
+	dialog.input = tview.NewInputField().
+		SetLabel("Station: ").
+		SetPlaceholder("e.g. Basel SBB")
+	dialog.input.SetDoneFunc(func(key tcell.Key) {
+		if key != tcell.KeyEnter {
+			return
+		}
+		query := strings.TrimSpace(dialog.input.GetText())
+		if query == "" {
+			return
+		}
+		dialog.search(query)
+	})
+
+	dialog.status = tview.NewTextView().
+		SetDynamicColors(true).
+		SetText("Type a station name and press Enter.")
+
+	dialog.list = tview.NewList().ShowSecondaryText(false)
+	dialog.list.SetSelectedFunc(func(index int, _, _ string, _ rune) {
+		if index < 0 || index >= len(dialog.matches) {
+			return
+		}
+		dialog.selectStation(dialog.matches[index])
+	})
+
+	body := tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(dialog.input, 1, 0, true).
+		AddItem(dialog.status, 1, 0, false).
+		AddItem(dialog.list, 0, 1, false)
+	body.SetBorder(true).SetTitle(" Add station ")
+
+	dialog.root = tview.NewGrid().
+		SetColumns(0, 64, 0).
+		SetRows(0, 12, 0).
+		AddItem(body, 1, 1, 1, 1, 0, 0, true)
+
+	ui.addDialog = dialog
+	ui.pages.AddPage(addPageName, dialog.root, true, true)
+	ui.app.SetFocus(dialog.input)
+}
+
+func (ui *tui) closeAddDialog() {
+	dialog := ui.addDialog
+	if dialog == nil {
+		return
+	}
+	dialog.generation++
+	if dialog.cancel != nil {
+		dialog.cancel()
+	}
+	ui.addDialog = nil
+	ui.pages.RemovePage(addPageName)
+	ui.updateFocus()
+}
+
+func (d *addDialog) search(query string) {
+	if d.cancel != nil {
+		d.cancel()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	d.cancel = cancel
+	d.generation++
+	generation := d.generation
+
+	d.input.SetDisabled(true)
+	d.status.SetText("Searching…")
+	d.list.Clear()
+	d.matches = nil
+
+	ui := d.ui
+	go func() {
+		matches, err := fetchStations(ctx, query)
+		ui.app.QueueUpdateDraw(func() {
+			if ui.addDialog != d || d.generation != generation {
+				return
+			}
+
+			d.input.SetDisabled(false)
+			if err != nil {
+				d.status.SetText("[red]⚠ " + tview.Escape(err.Error()) + "[-]")
+				ui.app.SetFocus(d.input)
+				return
+			}
+			if len(matches) == 0 {
+				d.status.SetText(fmt.Sprintf("No stations found for %q", query))
+				ui.app.SetFocus(d.input)
+				return
+			}
+
+			d.matches = matches
+			d.list.Clear()
+			for _, station := range matches {
+				d.list.AddItem(station.Name, "", 0, nil)
+			}
+			d.status.SetText(fmt.Sprintf("%d matches — Enter selects, Esc cancels", len(matches)))
+			ui.app.SetFocus(d.list)
+		})
+	}()
+}
+
+func (d *addDialog) selectStation(station stationMatch) {
+	ui := d.ui
+	for _, existing := range ui.cfg.Stations {
+		if existing.ID == station.ID {
+			d.status.SetText(fmt.Sprintf("%s is already tracked.", station.Name))
+			return
+		}
+	}
+
+	stations := append(append([]stationMatch(nil), ui.cfg.Stations...), station)
+	if err := saveConfig(config{Stations: stations}); err != nil {
+		d.status.SetText("[red]⚠ saving config: " + tview.Escape(err.Error()) + "[-]")
+		return
+	}
+
+	ui.setStations(stations)
+	ui.states = append(ui.states, &stationState{station: station})
+	ui.focused = len(ui.states) - 1
+	ui.closeAddDialog()
+	ui.rebuildBoard()
+	ui.requestRefreshNow()
+}
+
+func (ui *tui) deleteFocused() {
+	if len(ui.states) == 0 {
+		return
+	}
+	idx := ui.focused
+	if idx < 0 || idx >= len(ui.states) {
+		return
+	}
+
+	stations := make([]stationMatch, 0, len(ui.cfg.Stations)-1)
+	for i, station := range ui.cfg.Stations {
+		if i != idx {
+			stations = append(stations, station)
+		}
+	}
+	if err := saveConfig(config{Stations: stations}); err != nil {
+		ui.status.SetText("[red]⚠ deleting station: " + tview.Escape(err.Error()) + "[-]")
+		return
+	}
+
+	ui.setStations(stations)
+	ui.states = append(ui.states[:idx], ui.states[idx+1:]...)
+	if ui.focused >= len(ui.states) {
+		ui.focused = len(ui.states) - 1
+	}
+	if ui.focused < 0 {
+		ui.focused = 0
+	}
+	ui.rebuildBoard()
+}
+
+func (ui *tui) updateStatus() {
 	parts := make([]string, 0, 3)
-	if !refreshedAt.IsZero() {
-		parts = append(parts, "Last refresh "+refreshedAt.Format("15:04:05"))
-	} else {
+	if ui.lastRefresh.IsZero() {
 		parts = append(parts, "Not refreshed yet")
+	} else {
+		parts = append(parts, "Last refresh "+ui.lastRefresh.Format("15:04:05"))
 	}
 
 	var failures []string
@@ -340,9 +549,9 @@ func (ui *tui) updateStatus(refreshedAt time.Time) {
 		}
 	}
 	if len(failures) > 0 {
-		parts = append(parts, "[red]⚠ "+strings.Join(failures, " · ")+"[-]")
+		parts = append(parts, "[red]⚠ "+tview.Escape(strings.Join(failures, " · "))+"[-]")
 	}
 
-	parts = append(parts, "r refresh · tab focus · q quit")
+	parts = append(parts, "a add · d delete · r refresh · tab focus · q quit")
 	ui.status.SetText(strings.Join(parts, " · "))
 }
