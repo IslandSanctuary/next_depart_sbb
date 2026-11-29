@@ -1,5 +1,10 @@
 # TODO — interactive TUI implementation
 
+Status: **complete.** All eight tasks below are implemented on the
+`feature/tui-implementation` branch and verified with `go test -race`, the
+`build` skill, the `reviewer` subagent, and the `qa` smoke suite. The roadmap
+is kept as the design/acceptance record.
+
 Roadmap for the TUI work set up in PR #4. Each task is one short session: one
 commit/PR, and the repo stays building, vet-clean, and smoke-testable after
 every step. Tasks stack in order; 2 and 3 are independent of each other but
