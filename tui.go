@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -24,6 +25,78 @@ type stationState struct {
 	departures []timedDeparture
 	fetchedAt  time.Time
 	err        error
+}
+
+// boardView stacks station panels vertically and scrolls just enough to keep
+// the focused panel visible on short terminals.
+type boardView struct {
+	*tview.Box
+	panels     []*tview.Table
+	offset     int
+	focusIndex int
+}
+
+func newBoardView() *boardView {
+	return &boardView{Box: tview.NewBox()}
+}
+
+func (b *boardView) Draw(screen tcell.Screen) {
+	b.Box.DrawForSubclass(screen, b)
+	x, y, width, height := b.GetRect()
+	if len(b.panels) == 0 || width <= 0 || height <= 0 {
+		return
+	}
+
+	b.ensureFocusedVisible()
+	for i := 0; i < b.visibleCount() && b.offset+i < len(b.panels); i++ {
+		rowY := y + i*panelHeight
+		rowHeight := panelHeight
+		if remaining := y + height - rowY; remaining < rowHeight {
+			rowHeight = remaining
+		}
+		if rowHeight <= 0 {
+			break
+		}
+		panel := b.panels[b.offset+i]
+		panel.SetRect(x, rowY, width, rowHeight)
+		panel.Draw(screen)
+	}
+}
+
+func (b *boardView) visibleCount() int {
+	_, _, _, height := b.GetRect()
+	if height <= 0 {
+		return 1
+	}
+	count := height / panelHeight
+	if count < 1 {
+		return 1
+	}
+	return count
+}
+
+func (b *boardView) ensureFocusedVisible() {
+	count := b.visibleCount()
+	if b.focusIndex < 0 {
+		b.focusIndex = 0
+	}
+	if b.focusIndex < b.offset {
+		b.offset = b.focusIndex
+	}
+	if b.focusIndex >= b.offset+count {
+		b.offset = b.focusIndex - count + 1
+	}
+
+	maxOffset := len(b.panels) - count
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if b.offset > maxOffset {
+		b.offset = maxOffset
+	}
+	if b.offset < 0 {
+		b.offset = 0
+	}
 }
 
 type addDialog struct {
@@ -48,6 +121,7 @@ type tui struct {
 	pages     *tview.Pages
 	header    *tview.TextView
 	boardArea *tview.Flex
+	board     *boardView
 	empty     *tview.TextView
 	status    *tview.TextView
 	root      *tview.Flex
@@ -56,6 +130,7 @@ type tui struct {
 
 	addDialog   *addDialog
 	lastRefresh time.Time
+	statusErr   error
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -76,6 +151,10 @@ func runTUI(refreshInterval time.Duration) error {
 
 	app := tview.NewApplication()
 	ui := newTUI(app, refreshInterval, cfg)
+	if err != nil {
+		ui.statusErr = fmt.Errorf("loading config: %w", err)
+		ui.updateStatus()
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.ctx = ctx
@@ -101,6 +180,7 @@ func newTUI(app *tview.Application, refreshInterval time.Duration, cfg config) *
 	ui.header.SetBackgroundColor(tcell.ColorDarkSlateGray)
 
 	ui.boardArea = tview.NewFlex().SetDirection(tview.FlexRow)
+	ui.board = newBoardView()
 	ui.empty = tview.NewTextView().
 		SetTextAlign(tview.AlignCenter).
 		SetTextColor(tcell.ColorGray)
@@ -231,6 +311,7 @@ func (ui *tui) setStations(stations []stationMatch) {
 }
 
 func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
+	succeeded := false
 	for _, result := range results {
 		idx := ui.stationIndex(result.Station.ID)
 		if idx < 0 {
@@ -256,8 +337,12 @@ func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
 		}
 		state.fetchedAt = fetchedAt
 		ui.renderPanel(idx)
+		succeeded = true
 	}
-	ui.lastRefresh = fetchedAt
+	if succeeded {
+		ui.lastRefresh = fetchedAt
+		ui.statusErr = nil
+	}
 	ui.updateStatus()
 }
 
@@ -288,9 +373,11 @@ func (ui *tui) rebuildBoard() {
 		panel.SetBorder(true)
 		panel.SetBorderPadding(0, 0, 1, 1)
 		ui.panels = append(ui.panels, panel)
-		ui.boardArea.AddItem(panel, panelHeight, 0, false)
 		ui.renderPanel(i)
 	}
+
+	ui.board.panels = ui.panels
+	ui.boardArea.AddItem(ui.board, 0, 1, false)
 
 	if ui.focused >= len(ui.panels) {
 		ui.focused = len(ui.panels) - 1
@@ -351,7 +438,7 @@ func (ui *tui) renderPanel(idx int) {
 		row++
 		panel.SetCell(row, 0, tview.NewTableCell(lineLabel(dep.departure)).SetTextColor(tcell.ColorWhite))
 		panel.SetCell(row, 1, tview.NewTableCell(dep.To).SetTextColor(tcell.ColorWhite).SetExpansion(1))
-		panel.SetCell(row, 2, tview.NewTableCell(dep.dep.Format("15:04")).SetTextColor(tcell.ColorLightGray).SetAlign(tview.AlignRight))
+		panel.SetCell(row, 2, tview.NewTableCell(departureClock(dep.dep)).SetTextColor(tcell.ColorLightGray).SetAlign(tview.AlignRight))
 		panel.SetCell(row, 3, tview.NewTableCell(countdown(dep.dep)).SetTextColor(tcell.ColorLightGreen).SetAlign(tview.AlignRight))
 	}
 }
@@ -361,6 +448,13 @@ func (ui *tui) updateFocus() {
 		ui.app.SetFocus(ui.empty)
 		return
 	}
+	if ui.focused >= len(ui.panels) {
+		ui.focused = len(ui.panels) - 1
+	}
+	if ui.focused < 0 {
+		ui.focused = 0
+	}
+	ui.board.focusIndex = ui.focused
 
 	for i, panel := range ui.panels {
 		if i == ui.focused {
@@ -401,7 +495,7 @@ func (ui *tui) handleKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	}
 
-	switch event.Rune() {
+	switch unicode.ToLower(event.Rune()) {
 	case 'q':
 		ui.stop()
 		return nil
@@ -519,6 +613,10 @@ func (d *addDialog) search(query string) {
 			if ui.addDialog != d || d.generation != generation {
 				return
 			}
+			if d.cancel != nil {
+				d.cancel()
+				d.cancel = nil
+			}
 
 			d.input.SetDisabled(false)
 			if err != nil {
@@ -560,8 +658,8 @@ func (d *addDialog) selectStation(station stationMatch) {
 
 	ui.setStations(stations)
 	ui.states = append(ui.states, &stationState{station: station})
-	ui.focused = len(ui.states) - 1
 	ui.closeAddDialog()
+	ui.focused = len(ui.states) - 1
 	ui.rebuildBoard()
 	ui.requestRefreshNow()
 }
@@ -582,9 +680,11 @@ func (ui *tui) deleteFocused() {
 		}
 	}
 	if err := saveConfig(config{Stations: stations}); err != nil {
-		ui.status.SetText("[red]⚠ deleting station: " + tview.Escape(err.Error()) + "[-]")
+		ui.statusErr = fmt.Errorf("deleting station: %w", err)
+		ui.updateStatus()
 		return
 	}
+	ui.statusErr = nil
 
 	ui.cancelRefresh()
 	ui.setStations(stations)
@@ -608,6 +708,9 @@ func (ui *tui) updateStatus() {
 	}
 
 	var failures []string
+	if ui.statusErr != nil {
+		failures = append(failures, ui.statusErr.Error())
+	}
 	for _, state := range ui.states {
 		if state.err != nil {
 			failures = append(failures, state.station.Name+": "+state.err.Error())
