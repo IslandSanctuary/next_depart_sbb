@@ -534,8 +534,8 @@ func (d *addDialog) search(query string) {
 
 			d.matches = matches
 			d.list.Clear()
-			for _, station := range matches {
-				d.list.AddItem(station.Name, "", 0, nil)
+			for i, station := range matches {
+				d.list.AddItem(fmt.Sprintf("%d) %s", i+1, station.Name), "", 0, nil)
 			}
 			d.status.SetText(fmt.Sprintf("%d matches — Enter selects, Esc cancels", len(matches)))
 			ui.app.SetFocus(d.list)
