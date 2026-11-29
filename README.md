@@ -12,7 +12,7 @@ No API key is required.
 
 ## Build and install
 
-Requires Go 1.27 or newer.
+Requires Go 1.27.4 or newer (matching `go.mod`).
 
 ```sh
 git clone https://github.com/IslandSanctuary/next_depart_sbb.git
@@ -48,13 +48,15 @@ Inside the add-station dialog, `Enter` searches or selects a match and `Esc`
 cancels. A duplicate station is reported inside the dialog and not added.
 
 Each panel shows `Line`, `Direction`, scheduled/real-time `Departs` time, and
-the minutes remaining. Countdowns are recalculated locally every second from
+the minutes remaining. On short terminals the board scrolls to keep the
+focused panel visible. Countdowns are recalculated locally every second from
 cached departure times; only the periodic refresh talks to the network.
 
 ### Refresh and failure behavior
 
-- Fetches run on startup, every 60 seconds (override with `-refresh`), and when
-  `r` is pressed. The interval must be positive.
+- Fetches run on startup, every 60 seconds (override with `-refresh`), when
+  `r` is pressed, and immediately after adding or deleting a station. The
+  interval must be positive.
 - A failed fetch keeps the last good rows on screen, marks the panel title with
   `⚠`, and puts the error in the status bar. The next tick retries
   automatically.
