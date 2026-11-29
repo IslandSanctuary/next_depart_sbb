@@ -47,10 +47,10 @@ func run(args []string) error {
 		return runOnce(nil)
 	}
 
-	// The interactive TUI arrives in a later step; keep the one-shot flow for
-	// bare terminal invocations until then.
-	_ = refresh
-	return runOnce(nil)
+	if *refresh <= 0 {
+		return fmt.Errorf("refresh interval must be positive, got %s", *refresh)
+	}
+	return runTUI(*refresh)
 }
 
 func stdinIsTerminal() bool {
