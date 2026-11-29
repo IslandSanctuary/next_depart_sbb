@@ -86,3 +86,41 @@ func TestApplyResultsIgnoresCanceledRefreshes(t *testing.T) {
 		t.Fatalf("err = %v, want canceled result ignored", ui.states[0].err)
 	}
 }
+
+func TestUpdateFocusClampsFocusedIndex(t *testing.T) {
+	ui := &tui{
+		app:     tview.NewApplication(),
+		panels:  []*tview.Table{tview.NewTable(), tview.NewTable()},
+		board:   newBoardView(),
+		focused: 5,
+	}
+
+	ui.updateFocus()
+	if ui.focused != 1 {
+		t.Fatalf("focused = %d, want 1", ui.focused)
+	}
+	if ui.board.focusIndex != 1 {
+		t.Fatalf("board focus = %d, want 1", ui.board.focusIndex)
+	}
+}
+
+func TestBoardViewScrollsToFocusedPanel(t *testing.T) {
+	board := newBoardView()
+	board.SetRect(0, 0, 80, 2*panelHeight)
+	board.panels = make([]*tview.Table, 5)
+	for i := range board.panels {
+		board.panels[i] = tview.NewTable()
+	}
+
+	board.focusIndex = 3
+	board.ensureFocusedVisible()
+	if board.offset != 2 {
+		t.Fatalf("offset = %d, want 2", board.offset)
+	}
+
+	board.focusIndex = 0
+	board.ensureFocusedVisible()
+	if board.offset != 0 {
+		t.Fatalf("offset = %d after moving to top, want 0", board.offset)
+	}
+}
