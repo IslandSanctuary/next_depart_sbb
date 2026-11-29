@@ -240,7 +240,6 @@ func (ui *tui) requestRefresh(parent context.Context) {
 	if len(stations) == 0 {
 		ui.refreshing.Store(false)
 		ui.queueUpdateDraw(func() {
-			ui.lastRefresh = time.Now()
 			ui.updateStatus()
 		})
 		return
@@ -341,7 +340,6 @@ func (ui *tui) applyResults(results []boardResult, fetchedAt time.Time) {
 	}
 	if succeeded {
 		ui.lastRefresh = fetchedAt
-		ui.statusErr = nil
 	}
 	ui.updateStatus()
 }
@@ -656,6 +654,7 @@ func (d *addDialog) selectStation(station stationMatch) {
 		return
 	}
 
+	ui.statusErr = nil
 	ui.setStations(stations)
 	ui.states = append(ui.states, &stationState{station: station})
 	ui.closeAddDialog()
@@ -689,6 +688,9 @@ func (ui *tui) deleteFocused() {
 	ui.cancelRefresh()
 	ui.setStations(stations)
 	ui.states = append(ui.states[:idx], ui.states[idx+1:]...)
+	if len(ui.states) == 0 {
+		ui.lastRefresh = time.Time{}
+	}
 	if ui.focused >= len(ui.states) {
 		ui.focused = len(ui.states) - 1
 	}
@@ -701,9 +703,12 @@ func (ui *tui) deleteFocused() {
 
 func (ui *tui) updateStatus() {
 	parts := make([]string, 0, 3)
-	if ui.lastRefresh.IsZero() {
+	switch {
+	case len(ui.states) == 0:
+		parts = append(parts, "No stations")
+	case ui.lastRefresh.IsZero():
 		parts = append(parts, "Not refreshed yet")
-	} else {
+	default:
 		parts = append(parts, "Last refresh "+ui.lastRefresh.Format("15:04:05"))
 	}
 

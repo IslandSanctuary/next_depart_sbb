@@ -71,9 +71,6 @@ type boardResult struct {
 }
 
 func fetchStations(ctx context.Context, query string) ([]stationMatch, error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-
 	u, err := url.Parse(locationsURL)
 	if err != nil {
 		return nil, fmt.Errorf("building request URL: %w", err)
@@ -100,9 +97,6 @@ func fetchStations(ctx context.Context, query string) ([]stationMatch, error) {
 }
 
 func fetchDepartures(ctx context.Context, station stationMatch) ([]departure, error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-
 	u, err := url.Parse(stationboardURL)
 	if err != nil {
 		return nil, fmt.Errorf("building request URL: %w", err)
@@ -143,6 +137,11 @@ func fetchAllBoards(ctx context.Context, stations []stationMatch) []boardResult 
 // attempts. Network and 5xx errors are retried with 500 ms/1 s backoff;
 // 4xx responses and malformed JSON fail immediately.
 func fetchJSON(ctx context.Context, rawURL string, target any) error {
+	// Leave room for every attempt plus the two backoff sleeps; the client and
+	// each attempt also carry their own 15 s deadline.
+	ctx, cancel := context.WithTimeout(ctx, maxAttempts*requestTimeout+5*time.Second)
+	defer cancel()
+
 	var lastErr error
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
@@ -175,7 +174,10 @@ func fetchJSON(ctx context.Context, rawURL string, target any) error {
 }
 
 func getJSON(ctx context.Context, rawURL string, target any) (retryable bool, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	attemptCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return false, fmt.Errorf("building request: %w", err)
 	}
