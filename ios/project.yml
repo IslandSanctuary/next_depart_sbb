@@ -1,0 +1,189 @@
+name: NextDepart
+
+options:
+  minimumXcodeGenVersion: "2.49.0"
+  bundleIdPrefix: com.islandsanctuary
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+
+targets:
+  SharedKit:
+    type: framework
+    supportedDestinations: [iOS, watchOS]
+    deploymentTarget:
+      iOS: "17.0"
+      watchOS: "10.0"
+    sources:
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.SharedKit
+        SKIP_INSTALL: YES
+    info:
+      path: Shared/Support/Info.plist
+      properties:
+        CFBundleDisplayName: SharedKit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+
+  NextDepart:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: App
+    dependencies:
+      - target: SharedKit
+        embed: true
+      - target: NextDepartWidgets
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Next Depart
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  NextDepartWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Widget
+    dependencies:
+      - target: SharedKit
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart.Widgets
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Next Depart Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  NextDepartWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: WatchApp
+    dependencies:
+      - target: SharedKit
+        embed: true
+      - target: NextDepartWatchWidgets
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        CFBundleDisplayName: Next Depart
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKWatchOnly: true
+
+  NextDepartWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: WatchWidget
+    dependencies:
+      - target: SharedKit
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart.watchkitapp.Widgets
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "4"
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Next Depart Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  SharedKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SharedTests
+    dependencies:
+      - target: SharedKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.SharedKitTests
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: SharedTests/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+
+schemes:
+  NextDepart:
+    build:
+      targets:
+        NextDepart: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SharedKitTests
+
+  NextDepartWatch:
+    build:
+      targets:
+        NextDepartWatch: all
+    run:
+      config: Debug
+
+  SharedKit:
+    build:
+      targets:
+        SharedKit: all
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - SharedKitTests
