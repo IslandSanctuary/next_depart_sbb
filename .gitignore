@@ -15,6 +15,15 @@ coverage.*
 go.work
 go.work.sum
 
+# iOS / XcodeGen
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/**/Info.plist
+ios/**/xcuserdata/
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+
 # Editor / OS
 .DS_Store
 .idea/
