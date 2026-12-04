@@ -67,6 +67,10 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.islandsanctuary.NextDepart
+            CFBundleURLSchemes:
+              - nextdepart
 
   NextDepartWidgets:
     type: app-extension
