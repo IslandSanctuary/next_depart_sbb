@@ -81,4 +81,28 @@ final class ModelsTests: XCTestCase {
         let stationboard = try JSONDecoder().decode(StationboardResponse.self, from: empty)
         XCTAssertTrue(stationboard.stationboard.isEmpty)
     }
+
+    func testNullResponseArraysDecodeAsEmpty() throws {
+        let locations = try JSONDecoder().decode(
+            LocationsResponse.self,
+            from: Data(#"{"stations":null}"#.utf8)
+        )
+        XCTAssertTrue(locations.stations.isEmpty)
+
+        let stationboard = try JSONDecoder().decode(
+            StationboardResponse.self,
+            from: Data(#"{"stationboard":null}"#.utf8)
+        )
+        XCTAssertTrue(stationboard.stationboard.isEmpty)
+    }
+
+    func testDecodesNegativeOffsetDates() throws {
+        let json = #"""
+        {"stationboard":[{"stop":{"departure":"2026-12-04T13:45:00-0500"}}]}
+        """#
+        let response = try JSONDecoder().decode(StationboardResponse.self, from: Data(json.utf8))
+        let departure = try XCTUnwrap(response.stationboard.first)
+
+        XCTAssertEqual(departure.stop.departure, Date(timeIntervalSince1970: 1_796_409_900))
+    }
 }

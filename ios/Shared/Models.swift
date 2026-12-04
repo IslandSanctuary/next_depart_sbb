@@ -149,16 +149,19 @@ struct StationboardResponse: Decodable {
 enum SBBDateParser {
     private static let format = "yyyy-MM-dd'T'HH:mm:ssXX"
 
-    static func date(from string: String?) -> Date? {
-        guard let string, !string.isEmpty else {
-            return nil
-        }
-
+    private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = format
+        return formatter
+    }()
+
+    static func date(from string: String?) -> Date? {
+        guard let string, !string.isEmpty else {
+            return nil
+        }
         return formatter.date(from: string)
     }
 }
