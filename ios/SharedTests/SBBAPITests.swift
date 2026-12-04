@@ -139,7 +139,9 @@ final class SBBAPITests: XCTestCase {
     }
 
     func testOversizedResponseIsRejectedWithoutRetry() async {
-        URLProtocolStub.enqueue(data: Data(repeating: 0x20, count: 1_048_577))
+        let name = String(repeating: "a", count: 1_048_577)
+        let body = Data(#"{"stations":[{"id":"1","name":"\#(name)"}]}"#.utf8)
+        URLProtocolStub.enqueue(data: body)
 
         await assertAPIError(.decoding) {
             _ = try await self.makeAPI().stations(matching: "Basel")
