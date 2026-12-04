@@ -149,14 +149,15 @@ struct DeparturesProvider: AppIntentTimelineProvider {
             return .unconfigured()
         }
 
-        let now = Date.now
+        let fetchStarted = Date.now
         let data = await service.load(
             stationID: station.id,
             stationName: station.name,
-            now: now
+            now: fetchStarted
         )
+        let entryDate = Date.now
         return DeparturesEntry(
-            date: now,
+            date: entryDate,
             stationID: station.id,
             stationName: data.stationName,
             rows: data.rows,

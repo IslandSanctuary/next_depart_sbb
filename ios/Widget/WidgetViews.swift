@@ -70,7 +70,8 @@ private struct SmallDeparturesView: View {
                 ErrorLine(
                     error: error,
                     fetchedAt: entry.fetchedAt,
-                    lineLimit: 2
+                    lineLimit: 1,
+                    showsTimestamp: false
                 )
             }
         }
@@ -122,7 +123,8 @@ private struct DeparturesListView: View {
                 ErrorLine(
                     error: error,
                     fetchedAt: entry.fetchedAt,
-                    lineLimit: 2
+                    lineLimit: 2,
+                    showsTimestamp: true
                 )
             }
         }
@@ -202,12 +204,13 @@ private struct ErrorLine: View {
     let error: String
     let fetchedAt: Date?
     let lineLimit: Int
+    let showsTimestamp: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(error)
                 .lineLimit(lineLimit)
-            if let fetchedAt {
+            if showsTimestamp, let fetchedAt {
                 Text(
                     "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
                 )
