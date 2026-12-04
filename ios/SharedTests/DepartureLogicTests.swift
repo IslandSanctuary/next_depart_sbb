@@ -1,0 +1,83 @@
+import XCTest
+@testable import SharedKit
+
+final class DepartureLogicTests: XCTestCase {
+    func testLineLabelTable() {
+        let cases: [(name: String, departure: Departure, expected: String)] = [
+            ("tram", Departure(category: "T", number: "10"), "10"),
+            ("bus", Departure(category: "B", number: "50"), "50"),
+            ("s-bahn", Departure(category: "S", number: "3"), "S3"),
+            ("leading zero", Departure(category: "T", number: "010"), "10"),
+            ("category only", Departure(category: "EC", number: "000"), "EC"),
+            ("name fallback", Departure(name: "Walk"), "Walk"),
+            ("whitespace", Departure(category: " T ", number: " 010 "), "10"),
+        ]
+
+        for test in cases {
+            XCTAssertEqual(
+                DepartureLogic.lineLabel(for: test.departure),
+                test.expected,
+                test.name
+            )
+        }
+    }
+
+    func testDepartureTimePrecedence() {
+        let scheduled = Date(timeIntervalSince1970: 1_796_409_900)
+        let timestamped = Date(timeIntervalSince1970: 1_796_410_020)
+        let realtime = Date(timeIntervalSince1970: 1_796_410_050)
+
+        let cases: [(name: String, stop: Stop, expected: Date?)] = [
+            (
+                "prognosis wins",
+                Stop(
+                    departure: scheduled,
+                    departureTimestamp: 1_796_410_020,
+                    prognosis: Prognosis(departure: realtime)
+                ),
+                realtime
+            ),
+            (
+                "timestamp before scheduled date",
+                Stop(departure: scheduled, departureTimestamp: 1_796_410_020),
+                timestamped
+            ),
+            (
+                "scheduled date fallback",
+                Stop(departure: scheduled),
+                scheduled
+            ),
+            ("no usable time", Stop(), nil),
+        ]
+
+        for test in cases {
+            XCTAssertEqual(
+                DepartureLogic.departureTime(for: Departure(stop: test.stop)),
+                test.expected,
+                test.name
+            )
+        }
+    }
+
+    func testCountdownTable() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cases: [(name: String, offset: TimeInterval, expected: String)] = [
+            ("five minutes", 300, "5'"),
+            ("rounds down", 330, "5'"),
+            ("under a minute", 30, "0'"),
+            ("exactly now", 0, "0'"),
+            ("past", -30, "now"),
+        ]
+
+        for test in cases {
+            XCTAssertEqual(
+                DepartureLogic.countdown(
+                    until: now.addingTimeInterval(test.offset),
+                    now: now
+                ),
+                test.expected,
+                test.name
+            )
+        }
+    }
+}
