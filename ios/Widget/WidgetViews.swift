@@ -67,7 +67,11 @@ private struct SmallDeparturesView: View {
             }
 
             if let error = entry.error {
-                ErrorLine(error: error, lineLimit: 2)
+                ErrorLine(
+                    error: error,
+                    fetchedAt: entry.fetchedAt,
+                    lineLimit: 2
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -115,7 +119,11 @@ private struct DeparturesListView: View {
             Spacer(minLength: 0)
 
             if let error = entry.error {
-                ErrorLine(error: error, lineLimit: 1)
+                ErrorLine(
+                    error: error,
+                    fetchedAt: entry.fetchedAt,
+                    lineLimit: 2
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -192,13 +200,19 @@ private struct CountdownText: View {
 
 private struct ErrorLine: View {
     let error: String
+    let fetchedAt: Date?
     let lineLimit: Int
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "exclamationmark.triangle.fill")
+        VStack(alignment: .leading, spacing: 1) {
             Text(error)
                 .lineLimit(lineLimit)
+            if let fetchedAt {
+                Text(
+                    "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
+                )
+                .foregroundStyle(.white.opacity(0.55))
+            }
         }
         .font(.caption2)
         .foregroundStyle(.yellow.opacity(0.95))
