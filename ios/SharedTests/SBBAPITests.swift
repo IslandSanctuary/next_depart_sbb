@@ -62,6 +62,42 @@ final class SBBAPITests: XCTestCase {
         XCTAssertEqual(URLProtocolStub.requests.count, 3)
     }
 
+    func testTransportErrorThenSuccess() async throws {
+        URLProtocolStub.enqueue(failure: URLError(.networkConnectionLost))
+        try enqueueFixture("locations")
+
+        let stations = try await makeAPI().stations(matching: "Basel")
+
+        XCTAssertEqual(stations.count, 2)
+        XCTAssertEqual(URLProtocolStub.requests.count, 2)
+    }
+
+    func testServerErrorFollowedByClientErrorStopsRetrying() async {
+        URLProtocolStub.enqueue(statusCode: 503)
+        URLProtocolStub.enqueue(statusCode: 400)
+
+        await assertAPIError(.httpStatus(400)) {
+            _ = try await self.makeAPI().stations(matching: "Basel")
+        }
+        XCTAssertEqual(URLProtocolStub.requests.count, 2)
+    }
+
+    func testRetriesUseExpectedBackoff() async throws {
+        URLProtocolStub.enqueue(statusCode: 500)
+        URLProtocolStub.enqueue(statusCode: 500)
+        try enqueueFixture("locations")
+
+        let recorder = SleepRecorder()
+        let api = makeAPI(
+            retryBaseDelay: .milliseconds(500),
+            sleep: { recorder.record($0) }
+        )
+
+        _ = try await api.stations(matching: "Basel")
+
+        XCTAssertEqual(recorder.delays, [.milliseconds(500), .seconds(1)])
+    }
+
     func testDoesNotRetryClientErrors() async {
         URLProtocolStub.enqueue(statusCode: 404)
 
@@ -102,13 +138,44 @@ final class SBBAPITests: XCTestCase {
         XCTAssertEqual(URLProtocolStub.requests.count, 1)
     }
 
+    func testOversizedResponseIsRejectedWithoutRetry() async {
+        URLProtocolStub.enqueue(data: Data(repeating: 0x20, count: 1_048_577))
+
+        await assertAPIError(.decoding) {
+            _ = try await self.makeAPI().stations(matching: "Basel")
+        }
+        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+    }
+
+    func testCancellationStopsBeforeAnyRequest() async {
+        let api = makeAPI()
+        let gate = AsyncGate()
+        let task = Task {
+            await gate.wait()
+            return try await api.stations(matching: "Basel")
+        }
+
+        task.cancel()
+        await gate.open()
+
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertTrue(URLProtocolStub.requests.isEmpty)
+    }
+
     func testInvalidURLIsRejectedBeforeRequesting() async {
         let api = SBBAPI(
             session: session,
             locationsURL: "http://[",
             stationboardURL: "http://[",
             maxAttempts: 3,
-            retryBaseDelay: .zero
+            retryBaseDelay: .zero,
+            sleep: { _ in }
         )
 
         await assertAPIError(.invalidURL) {
@@ -117,13 +184,17 @@ final class SBBAPITests: XCTestCase {
         XCTAssertTrue(URLProtocolStub.requests.isEmpty)
     }
 
-    private func makeAPI() -> SBBAPI {
+    private func makeAPI(
+        retryBaseDelay: Duration = .zero,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in }
+    ) -> SBBAPI {
         SBBAPI(
             session: session,
             locationsURL: "https://example.test/v1/locations",
             stationboardURL: "https://example.test/v1/stationboard",
             maxAttempts: 3,
-            retryBaseDelay: .zero
+            retryBaseDelay: retryBaseDelay,
+            sleep: sleep
         )
     }
 
