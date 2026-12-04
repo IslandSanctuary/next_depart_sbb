@@ -1,0 +1,145 @@
+---
+name: Test NextDepart iOS
+description: Smoke-test procedure for the built iOS and watchOS apps and widgets in simulators
+---
+
+# Test NextDepart iOS
+
+Run from `ios/`. Build first with the `ios-build` skill (generate, build both
+apps, run the unit tests); this skill covers what a build cannot prove — that the
+products launch and behave.
+
+```sh
+# Resolve simulators by UDID: several runtimes register identically named devices.
+UDID=$(xcrun simctl list devices available -j \
+  | jq -r '[.devices | to_entries[]
+            | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS"))
+            | .value[] | select(.name | startswith("iPhone"))]
+           | sort_by(.state != "Booted") | .[0].udid')
+WUDID=$(xcrun simctl list devices available -j \
+  | jq -r '[.devices | to_entries[]
+            | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.watchOS"))
+            | .value[] | select(.name | startswith("Apple Watch"))]
+           | sort_by(.state != "Booted") | .[0].udid')
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl bootstatus "$WUDID" -b
+```
+
+Products after a build:
+
+- iOS app: `build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app`
+- watchOS app: `build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app`
+
+## Case 1 — Project regenerates cleanly
+
+```sh
+rm -rf NextDepart.xcodeproj
+xcodegen generate
+cd .. && git status --porcelain && cd ios
+```
+
+**Pass:** generation succeeds and `git status` stays clean (no generated project,
+`Info.plist`, or build output is tracked). An unexpected tracked change means a
+generated artifact leaked into the repository.
+
+## Case 2 — Builds and unit tests
+
+Run the `ios-build` skill.
+
+**Pass:** both `xcodebuild build` runs exit 0 and the `SharedKit` test run reports
+`** TEST SUCCEEDED **` with zero failures.
+
+## Case 3 — iOS app launches and stays up
+
+```sh
+xcrun simctl uninstall "$UDID" com.islandsanctuary.NextDepart 2>/dev/null || true
+xcrun simctl install "$UDID" build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app
+xcrun simctl launch "$UDID" com.islandsanctuary.NextDepart
+sleep 3
+xcrun simctl spawn "$UDID" launchctl list | grep com.islandsanctuary.NextDepart
+xcrun simctl io "$UDID" screenshot build/qa-iphone.png
+```
+
+**Pass:** `launch` prints a PID and exits 0; three seconds later `launchctl list`
+still shows a live PID with status `0` (for example
+`82492	0	UIKitApplication:com.islandsanctuary.NextDepart[...]`); the screenshot
+shows the app's own UI, not the springboard. A missing entry, a `-` PID, a
+non-zero status, or a `simctl launch` error means it crashed — check
+`~/Library/Logs/DiagnosticReports/` for a `NextDepart-*.ips` and quote the
+`termination` reason.
+
+## Case 4 — iOS widget extension is embedded
+
+```sh
+ls build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app/PlugIns/
+```
+
+**Pass:** `NextDepartWidgets.appex` is present.
+
+## Case 5 — watchOS app launches and stays up
+
+This is the regression guard for the flat watch bundle layout: a framework copied
+into `Frameworks/` makes the app abort with `Library not loaded:
+@rpath/SharedKit.framework/SharedKit`.
+
+```sh
+xcrun simctl uninstall "$WUDID" com.islandsanctuary.NextDepart.watchkitapp 2>/dev/null || true
+xcrun simctl install "$WUDID" build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app
+xcrun simctl launch "$WUDID" com.islandsanctuary.NextDepart.watchkitapp
+sleep 3
+xcrun simctl spawn "$WUDID" launchctl list | grep com.islandsanctuary.NextDepart.watchkitapp
+xcrun simctl io "$WUDID" screenshot build/qa-watch.png
+```
+
+**Pass:** same criteria as case 3, on the watch simulator. Also confirm the
+framework sits in the bundle root, not in a `Frameworks` directory:
+
+```sh
+ls build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/
+```
+
+## Case 6 — watchOS widget extension is embedded
+
+```sh
+ls build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/PlugIns/
+```
+
+**Pass:** `NextDepartWatchWidgets.appex` is present.
+
+## Case 7 — Live data parity (once the board renders departures)
+
+Only applicable after the data layer and the board views land. Run the app or
+widget with a station configured, then compare against the API:
+
+```sh
+curl -s "https://transport.opendata.ch/v1/stationboard?station=8588071&limit=5" | head -c 2000
+```
+
+**Pass:** the shown departures, destinations, and countdowns agree with the API
+within ±1 minute, real-time delays included. If the network or API is
+unavailable, report *blocked* with the error.
+
+## Case 8 — Stale-data recovery (⚠)
+
+Best covered by unit tests (`DeparturesStore` keeps its last good rows and the
+error text). If the app exposes a board, a manual variant is to disable the
+Mac's network, wait for a refresh, and confirm the last rows stay visible with a
+`⚠` marker and an error line.
+
+**Pass:** last good data survives, the marker appears, and the next successful
+reload clears it. Otherwise report *manual* — do not mark it passed.
+
+## Case 9 — Manual-only platform checks
+
+`simctl` cannot drive these; report them as *manual* and describe what you did:
+
+- adding the widget from the widget gallery and configuring a station;
+- deep link from the widget into the app (`widgetURL`);
+- placeholder and redacted (`.redacted(reason: .placeholder)`) states.
+
+## Reporting
+
+Summarize as a table — case, pass/fail/blocked/manual, and for failures the exact
+command, observed output, and expected output. Keep the screenshots in
+`ios/build/` as evidence and reference their paths. Do not fix failures; report
+them.
