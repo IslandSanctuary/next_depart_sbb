@@ -1,4 +1,5 @@
 import Foundation
+import XCTest
 
 /// A `URLProtocol` stub that serves scripted responses and records the
 /// requests it saw. Used instead of the live API in every test.
@@ -122,6 +123,30 @@ actor AsyncGate {
             waiter.resume()
         }
         waiters.removeAll()
+    }
+}
+
+extension XCTestCase {
+    /// Returns the components of the first request the stub recorded and
+    /// asserts its path.
+    func requestComponents(
+        path: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> URLComponents {
+        let request = try XCTUnwrap(URLProtocolStub.requests.first, file: file, line: line)
+        let url = try XCTUnwrap(request.url, file: file, line: line)
+        let components = try XCTUnwrap(
+            URLComponents(url: url, resolvingAgainstBaseURL: false),
+            file: file,
+            line: line
+        )
+        XCTAssertEqual(components.path, path, file: file, line: line)
+        return components
+    }
+
+    func queryValue(_ name: String, in components: URLComponents) -> String? {
+        components.queryItems?.first(where: { $0.name == name })?.value
     }
 }
 

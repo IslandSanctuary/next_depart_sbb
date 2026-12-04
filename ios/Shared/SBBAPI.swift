@@ -32,7 +32,7 @@ public indirect enum SBBAPIError: Error, LocalizedError, Equatable, Sendable {
 /// Mirrors the Go CLI's networking contract: a 15 s timeout per attempt, three
 /// attempts with 500 ms / 1 s backoff on network and 5xx errors, and no retry
 /// on 4xx responses or malformed JSON.
-public struct SBBAPI {
+public struct SBBAPI: Sendable {
     public static let defaultLocationsURL = "https://transport.opendata.ch/v1/locations"
     public static let defaultStationboardURL = "https://transport.opendata.ch/v1/stationboard"
 
