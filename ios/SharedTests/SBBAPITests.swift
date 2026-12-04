@@ -31,6 +31,7 @@ final class SBBAPITests: XCTestCase {
         let components = try requestComponents(path: "/v1/locations")
         XCTAssertEqual(queryValue("query", in: components), "Basel HB")
         XCTAssertEqual(queryValue("type", in: components), "station")
+        XCTAssertEqual(URLProtocolStub.requests.first?.timeoutInterval, 15)
     }
 
     func testDeparturesRequestsLimitTenAndDecodes() async throws {
