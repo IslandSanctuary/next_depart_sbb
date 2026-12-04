@@ -44,16 +44,17 @@ public struct DeparturesSnapshot: Codable, Equatable, Sendable {
 
 /// Per-station last-good-data cache, the widget equivalent of the TUI's
 /// in-memory station state. Standard defaults are used until the host app's
-/// shared App Group container lands in milestone 6.
+/// shared App Group container lands in milestone 6. Each station has its own
+/// key so separate widget provider instances cannot overwrite each other.
 public actor DeparturesStore {
-    static let storageKey = "DeparturesStore.snapshots"
+    static let storagePrefix = "DeparturesStore.snapshot."
 
     private let defaults: UserDefaults
     private var snapshots: [String: DeparturesSnapshot]
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        snapshots = Self.load(from: defaults)
+        snapshots = [:]
     }
 
     public func snapshot(for stationID: String) -> DeparturesSnapshot? {
@@ -63,41 +64,32 @@ public actor DeparturesStore {
 
         // Another provider/store in the same extension process may have saved
         // this station after this actor was created.
-        let persisted = Self.load(from: defaults)
-        for (id, snapshot) in persisted where snapshots[id] == nil {
-            snapshots[id] = snapshot
+        guard let data = defaults.data(forKey: Self.key(for: stationID)),
+              let snapshot = try? JSONDecoder().decode(
+                DeparturesSnapshot.self,
+                from: data
+              ) else {
+            return nil
         }
-        return snapshots[stationID]
+        snapshots[stationID] = snapshot
+        return snapshot
     }
 
     public func save(_ snapshot: DeparturesSnapshot) {
         snapshots[snapshot.stationID] = snapshot
-        persist()
+        guard let data = try? JSONEncoder().encode(snapshot) else {
+            return
+        }
+        defaults.set(data, forKey: Self.key(for: snapshot.stationID))
     }
 
     public func removeSnapshot(for stationID: String) {
-        guard snapshots.removeValue(forKey: stationID) != nil else {
-            return
-        }
-        persist()
+        snapshots.removeValue(forKey: stationID)
+        defaults.removeObject(forKey: Self.key(for: stationID))
     }
 
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(snapshots) else {
-            return
-        }
-        defaults.set(data, forKey: Self.storageKey)
-    }
-
-    private static func load(from defaults: UserDefaults) -> [String: DeparturesSnapshot] {
-        guard let data = defaults.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode(
-                [String: DeparturesSnapshot].self,
-                from: data
-              ) else {
-            return [:]
-        }
-        return decoded
+    private static func key(for stationID: String) -> String {
+        storagePrefix + stationID
     }
 }
 

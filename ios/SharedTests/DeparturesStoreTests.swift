@@ -213,24 +213,37 @@ final class DeparturesStoreTests: XCTestCase {
         XCTAssertEqual(restored, snapshot)
     }
 
-    func testSnapshotSeesSaveFromAnotherStoreInTheSameProcess() async {
-        let snapshot = DeparturesSnapshot(
+    func testTwoStoresPersistIndependentSnapshots() async {
+        let first = DeparturesSnapshot(
             stationID: "8500010",
             stationName: "Basel SBB",
             rows: [],
             fetchedAt: Date(timeIntervalSince1970: 1_796_409_600)
         )
-        let writer = makeStore()
+        let second = DeparturesSnapshot(
+            stationID: "8590140",
+            stationName: "Basel, Peter-Merian",
+            rows: [],
+            fetchedAt: Date(timeIntervalSince1970: 1_796_409_601)
+        )
+        let firstWriter = makeStore()
+        let secondWriter = makeStore()
         let reader = makeStore()
 
-        await writer.save(snapshot)
+        await firstWriter.save(first)
+        await secondWriter.save(second)
 
-        let restored = await reader.snapshot(for: "8500010")
-        XCTAssertEqual(restored, snapshot)
+        let restoredFirst = await reader.snapshot(for: first.stationID)
+        let restoredSecond = await reader.snapshot(for: second.stationID)
+        XCTAssertEqual(restoredFirst, first)
+        XCTAssertEqual(restoredSecond, second)
     }
 
     func testCorruptCacheIsIgnored() async {
-        defaults.set(Data("not json".utf8), forKey: DeparturesStore.storageKey)
+        defaults.set(
+            Data("not json".utf8),
+            forKey: DeparturesStore.storagePrefix + "8500010"
+        )
 
         let store = makeStore()
 
