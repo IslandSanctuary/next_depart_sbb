@@ -2,7 +2,8 @@
 
 ## Project Overview
 
-`next_depart_sbb` is a Go CLI with two modes:
+`next_depart_sbb` is a Go CLI with two modes, plus a native SwiftUI companion
+app:
 
 1. **Interactive TUI** (default when stdin is a terminal): an ncurses-style
    departure board built with [tview](https://github.com/rivo/tview) that
@@ -30,12 +31,20 @@
    the binary falls back to `once` automatically, so
    `printf 'peter-merian\n1\n' | next_depart_sbb` keeps working.
 
+3. **iOS and watchOS apps** (`ios/`): SwiftUI host apps with WidgetKit
+   extensions that port the same data layer and countdown behavior to the home
+   screen and watch face. They are built with XcodeGen, use no third-party
+   dependencies, and have their own instructions in `ios/AGENTS.md`. The design
+   contract and milestone roadmap live in `docs-ios-widgets-plan.md`. The Go
+   files and the `ios/` tree are independent — neither builds the other.
+
 ## Data Source
 
 - Station lookup: `https://transport.opendata.ch/v1/locations?query=<url-encoded name>&type=station`
 - Departures: `https://transport.opendata.ch/v1/stationboard?station=<station id>&limit=5`
 - No API key required
 - Timetable data from opentransportdata.swiss; real-time data refreshed every ~30 seconds
+- The iOS apps reuse the same endpoints; see `ios/AGENTS.md`.
 
 ## Behavior Specification
 
@@ -122,6 +131,8 @@ go mod tidy   # after adding/removing imports
 
 This repo ships its own agents and skills (under `.opencode/`):
 
+**Go CLI**
+
 - **`reviewer` subagent** — read-only code review against this spec. Run it on changes before committing.
 - **`qa` subagent** — end-to-end smoke tests of the built binary against the live API (one-shot cases + a scripted TUI run). Run it after building.
 - **`run` skill** — how to run both modes (including non-interactively piping the station name and selection).
@@ -130,3 +141,13 @@ This repo ships its own agents and skills (under `.opencode/`):
 - **`release` skill** — versioning, cross-compile, tagging, and GitHub release procedure.
 
 Typical loop: use `build` → `reviewer` on the diff → commit → `qa` on the built binary.
+
+**iOS and watchOS apps** (`ios/`, see `ios/AGENTS.md`)
+
+- **`ios-reviewer` subagent** — read-only review of Swift/XcodeGen changes against the widget spec and the Go behavior it mirrors.
+- **`ios-qa` subagent** — builds the apps and smoke-tests them in simulators, reporting a pass/fail table.
+- **`ios-build` skill** — generate the project, build both app schemes, run the unit tests. Stops and asks if `xcodegen` is missing.
+- **`ios-test` skill** — launch/embedding smoke tests on iOS and watchOS simulators, plus the manual-only checks.
+- **`ios-run` skill** — open the project in Xcode, or install and launch the apps with `simctl`.
+
+Typical loop: use `ios-build` → `ios-reviewer` on the diff → commit → `ios-qa` on the built products.
