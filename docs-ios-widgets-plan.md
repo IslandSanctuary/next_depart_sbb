@@ -112,7 +112,8 @@ ios/
 - Bundle IDs under `com.islandsanctuary.…`; simulator builds need no signing,
   device builds need a team ID.
 - Branch from `main` (independent of open PR #5 — `ios/` touches no Go code).
-- `xcodegen` installed via Homebrew; Xcode 15.3+ / 16.x for building.
+- `xcodegen` installed via Homebrew; Xcode 16+ for building (XcodeGen's default
+  `xcode16_0` project format cannot be opened by older releases).
 - watchOS app bundles are flat: their only rpath is `@executable_path`, so
   `SharedKit` embeds into the bundle root (`copy: {destination: wrapper}` in
   `project.yml`). Copying it into `Frameworks/` crashes the app at launch.

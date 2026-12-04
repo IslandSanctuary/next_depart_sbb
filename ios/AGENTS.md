@@ -18,6 +18,9 @@ brew install xcodegen     # once per machine; the manifest needs >= 2.49.0
 cd ios && xcodegen generate
 ```
 
+Building needs Xcode 16 or newer: XcodeGen's default `xcode16_0` project format
+(`objectVersion = 77`) cannot be opened by older releases.
+
 Regenerate after **any** change to `project.yml` and after adding or renaming
 source files — XcodeGen globs the source directories, so a new file is invisible
 to the build until the project is regenerated. Never edit the generated project;
