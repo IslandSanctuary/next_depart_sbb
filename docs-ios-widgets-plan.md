@@ -1,7 +1,10 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: planned (not started). Companion to PR #5's Go TUI work; all Swift code
-lands in a new `ios/` directory — no Go files move or change.
+Status: milestone 1 (scaffold) complete — all six targets build and the iOS and
+watchOS apps launch in the simulator. Next up is the `SharedKit` data layer.
+Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
+move or change. Project instructions, agents, and skills for the iOS work live in
+`ios/AGENTS.md` and `.opencode/`.
 
 ## Confirmed decisions
 
@@ -110,6 +113,9 @@ ios/
   device builds need a team ID.
 - Branch from `main` (independent of open PR #5 — `ios/` touches no Go code).
 - `xcodegen` installed via Homebrew; Xcode 15.3+ / 16.x for building.
+- watchOS app bundles are flat: their only rpath is `@executable_path`, so
+  `SharedKit` embeds into the bundle root (`copy: {destination: wrapper}` in
+  `project.yml`). Copying it into `Frameworks/` crashes the app at launch.
 
 ## Milestones
 
