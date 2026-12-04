@@ -1,7 +1,8 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: milestone 1 (scaffold) complete — all six targets build and the iOS and
-watchOS apps launch in the simulator. Next up is the `SharedKit` data layer.
+Status: milestone 2 (SharedKit) complete — the shared data layer ports the Go
+API client, models, and departure logic, with URLProtocol-stub tests. Next up is
+the App Intents station entity.
 Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
 move or change. Project instructions, agents, and skills for the iOS work live in
 `ios/AGENTS.md` and `.opencode/`.
