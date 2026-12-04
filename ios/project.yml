@@ -99,8 +99,12 @@ targets:
     sources:
       - path: WatchApp
     dependencies:
+      # watchOS app bundles are flat: the only rpath is @executable_path, so the
+      # framework must land in the bundle root, not in Frameworks/.
       - target: SharedKit
         embed: true
+        copy:
+          destination: wrapper
       - target: NextDepartWatchWidgets
         embed: true
     settings:
