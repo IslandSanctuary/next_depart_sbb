@@ -63,14 +63,22 @@ xcodebuild build -project NextDepart.xcodeproj -scheme NextDepart \
 xcodebuild build -project NextDepart.xcodeproj -scheme NextDepartWatch \
   -destination 'generic/platform=watchOS Simulator' -derivedDataPath build/DerivedData
 
-# Unit tests (boots a simulator)
+# Unit tests (boots a simulator; select it by UDID — device names repeat across runtimes)
+UDID=$(xcrun simctl list devices available -j \
+  | jq -r '[.devices | to_entries[]
+            | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS"))
+            | .value[] | select(.name | startswith("iPhone"))]
+           | sort_by(.state != "Booted") | .[0].udid')
 xcodebuild test -project NextDepart.xcodeproj -scheme SharedKit \
-  -destination 'platform=iOS Simulator,name=iPhone 16e' -derivedDataPath build/DerivedData
+  -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/DerivedData
 ```
 
 Add `-quiet` to keep output small when running as an agent; failures still print
-`error:` lines and exit non-zero. Simulator builds need no code signing; device
-builds need a development team.
+`error:` lines and exit non-zero. Note that `-quiet` also suppresses the
+`** TEST SUCCEEDED **` line — the exit code and the `xcresult` bundle
+(`xcrun xcresulttool get test-results summary --path <bundle>`) are the source of
+truth for test results. Simulator builds need no code signing; device builds need
+a development team.
 
 The `ios-build`, `ios-test`, and `ios-run` skills wrap these commands — prefer
 them over retyping the invocations.
