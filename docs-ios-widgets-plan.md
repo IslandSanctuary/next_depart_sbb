@@ -1,8 +1,8 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: milestone 2 (SharedKit) complete — the shared data layer ports the Go
-API client, models, and departure logic, with URLProtocol-stub tests. Next up is
-the App Intents station entity.
+Status: milestone 3 (station entity) complete — the shared data layer plus the
+App Intents station entity, identifier resolution, and live locations search,
+with URLProtocol-stub tests. Next up is the iOS widget.
 Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
 move or change. Project instructions, agents, and skills for the iOS work live in
 `ios/AGENTS.md` and `.opencode/`.
@@ -82,6 +82,10 @@ ios/
   WidgetKit's refresh budget (~15–30 min cadence) instead of fighting it.
 - **Configuration**: `StationEntity` + `DeparturesWidgetIntent` with an
   `@Parameter`; `entities(matching:)` performs the live locations search.
+  Resolved stations are cached in local defaults so identifiers can be restored
+  without a request, including after a relaunch. The cache and suggestion
+  source move to the shared App Group container when the host app's
+  saved-station list lands (milestone 6).
 - **Recovery parity with the TUI**: a failed fetch keeps the last good rows +
   `⚠` marker and error line, retried on the next reload — same contract as
   `tui.go`. Cache lives in `DeparturesStore` (App Group `UserDefaults`).

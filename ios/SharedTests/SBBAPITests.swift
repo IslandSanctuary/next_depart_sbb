@@ -204,26 +204,6 @@ final class SBBAPITests: XCTestCase {
         URLProtocolStub.enqueue(statusCode: statusCode, data: try Fixtures.data(name))
     }
 
-    private func requestComponents(
-        path: String,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> URLComponents {
-        let request = try XCTUnwrap(URLProtocolStub.requests.first, file: file, line: line)
-        let url = try XCTUnwrap(request.url, file: file, line: line)
-        let components = try XCTUnwrap(
-            URLComponents(url: url, resolvingAgainstBaseURL: false),
-            file: file,
-            line: line
-        )
-        XCTAssertEqual(components.path, path, file: file, line: line)
-        return components
-    }
-
-    private func queryValue(_ name: String, in components: URLComponents) -> String? {
-        components.queryItems?.first(where: { $0.name == name })?.value
-    }
-
     private func assertAPIError<T>(
         _ expected: SBBAPIError,
         file: StaticString = #filePath,
