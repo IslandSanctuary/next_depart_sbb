@@ -46,8 +46,9 @@ generated artifact leaked into the repository.
 
 Run the `ios-build` skill.
 
-**Pass:** both `xcodebuild build` runs exit 0 and the `SharedKit` test run reports
-`** TEST SUCCEEDED **` with zero failures.
+**Pass:** both `xcodebuild build` runs exit 0, and the `SharedKit` test run exits
+0 with an `xcresult` summary of `result: "Passed"`, `failedTests: 0` and a
+non-zero `totalTestCount` (a test target that silently runs nothing is a fail).
 
 ## Case 3 — iOS app launches and stays up
 
