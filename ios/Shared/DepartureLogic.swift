@@ -1,5 +1,16 @@
 import Foundation
 
+/// A departure paired with its resolved departure time.
+public struct TimedDeparture: Equatable, Sendable {
+    public let departure: Departure
+    public let date: Date
+
+    public init(departure: Departure, date: Date) {
+        self.departure = departure
+        self.date = date
+    }
+}
+
 /// Ports of the departure helpers in the Go CLI's `api.go`.
 public enum DepartureLogic {
     /// Renders the line number the way a departure board would, e.g. `10` for
@@ -38,6 +49,27 @@ public enum DepartureLogic {
         }
 
         return departure.stop.departure
+    }
+
+    /// Keeps departures with a usable time and sorts them soonest first,
+    /// preserving the API order when two departures share a time.
+    public static func timedDepartures(_ departures: [Departure]) -> [TimedDeparture] {
+        let indexed = departures.enumerated().compactMap {
+            index, departure -> (index: Int, timed: TimedDeparture)? in
+            guard let date = departureTime(for: departure) else {
+                return nil
+            }
+            return (index, TimedDeparture(departure: departure, date: date))
+        }
+
+        return indexed
+            .sorted { lhs, rhs in
+                if lhs.timed.date == rhs.timed.date {
+                    return lhs.index < rhs.index
+                }
+                return lhs.timed.date < rhs.timed.date
+            }
+            .map(\.timed)
     }
 
     /// Formats the time until a departure the way the CLI does, except that a

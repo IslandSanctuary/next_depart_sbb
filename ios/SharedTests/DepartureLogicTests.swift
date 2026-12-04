@@ -8,7 +8,9 @@ final class DepartureLogicTests: XCTestCase {
             ("bus", Departure(category: "B", number: "50"), "50"),
             ("s-bahn", Departure(category: "S", number: "3"), "S3"),
             ("leading zero", Departure(category: "T", number: "010"), "10"),
+            ("number only", Departure(number: "10"), "10"),
             ("category only", Departure(category: "EC", number: "000"), "EC"),
+            ("all zeros falls back to name", Departure(name: "Walk", number: "000"), "Walk"),
             ("name fallback", Departure(name: "Walk"), "Walk"),
             ("whitespace", Departure(category: " T ", number: " 010 "), "10"),
         ]
@@ -57,6 +59,26 @@ final class DepartureLogicTests: XCTestCase {
                 test.name
             )
         }
+    }
+
+    func testTimedDeparturesDropMissingTimesAndSortStably() {
+        let base: Int64 = 1_800_000_000
+        let first = Departure(name: "first", stop: Stop(departureTimestamp: base + 60))
+        let tie = Departure(name: "tie", stop: Stop(departureTimestamp: base + 60))
+        let second = Departure(name: "second", stop: Stop(departureTimestamp: base + 30))
+        let missing = Departure(name: "missing", stop: Stop())
+
+        let timed = DepartureLogic.timedDepartures([first, missing, tie, second])
+
+        XCTAssertEqual(timed.map(\.departure.name), ["second", "first", "tie"])
+        XCTAssertEqual(
+            timed.map(\.date),
+            [
+                Date(timeIntervalSince1970: 1_800_000_030),
+                Date(timeIntervalSince1970: 1_800_000_060),
+                Date(timeIntervalSince1970: 1_800_000_060),
+            ]
+        )
     }
 
     func testCountdownTable() {
