@@ -83,7 +83,7 @@ final class DeparturesStoreTests: XCTestCase {
         URLProtocolStub.enqueue(statusCode: 500)
         let second = await service.load(
             stationID: "8500010",
-            stationName: "Basel SBB",
+            stationName: "Unknown station (8500010)",
             now: firstFetch.addingTimeInterval(300)
         )
 
@@ -91,6 +91,46 @@ final class DeparturesStoreTests: XCTestCase {
         XCTAssertEqual(second.fetchedAt, firstFetch)
         XCTAssertEqual(second.stationName, "Basel SBB")
         XCTAssertTrue(second.error?.contains("HTTP 500") == true)
+    }
+
+    func testFailedFetchAfterColdLaunchUsesPersistedRows() async throws {
+        try enqueueFixture("stationboard")
+        let firstFetch = Date(timeIntervalSince1970: 1_796_409_600)
+        let first = await makeService(store: makeStore()).load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: firstFetch
+        )
+
+        URLProtocolStub.enqueue(statusCode: 500)
+        let second = await makeService(store: makeStore()).load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: firstFetch.addingTimeInterval(300)
+        )
+
+        XCTAssertEqual(second.rows, first.rows)
+        XCTAssertEqual(second.fetchedAt, firstFetch)
+        XCTAssertTrue(second.error?.contains("HTTP 500") == true)
+    }
+
+    func testSuccessfulFetchClearsPreviousError() async throws {
+        URLProtocolStub.enqueue(statusCode: 500)
+        let service = makeService(store: makeStore())
+        let failed = await service.load(stationID: "8500010", stationName: "Basel SBB")
+        XCTAssertNotNil(failed.error)
+
+        try enqueueFixture("stationboard")
+        let successDate = Date(timeIntervalSince1970: 1_796_409_700)
+        let succeeded = await service.load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: successDate
+        )
+
+        XCTAssertNil(succeeded.error)
+        XCTAssertEqual(succeeded.fetchedAt, successDate)
+        XCTAssertFalse(succeeded.rows.isEmpty)
     }
 
     func testFailedFetchWithoutCacheReportsError() async {
@@ -119,6 +159,24 @@ final class DeparturesStoreTests: XCTestCase {
         XCTAssertNil(data.error)
         let snapshot = await store.snapshot(for: "8500010")
         XCTAssertEqual(snapshot?.rows, [])
+    }
+
+    func testRowsAreSortedSoonestFirst() async {
+        let json = #"""
+        {"stationboard":[
+          {"category":"T","number":"2","to":"Late","stop":{"departureTimestamp":300}},
+          {"category":"T","number":"1","to":"Early","stop":{"departureTimestamp":200}}
+        ]}
+        """#
+        URLProtocolStub.enqueue(data: Data(json.utf8))
+
+        let data = await makeService(store: makeStore()).load(
+            stationID: "8500010",
+            stationName: "Basel SBB"
+        )
+
+        XCTAssertEqual(data.rows.map(\.line), ["1", "2"])
+        XCTAssertEqual(data.rows.map(\.direction), ["Early", "Late"])
     }
 
     func testLimitIsAppliedToRowsAndRequest() async throws {
@@ -152,6 +210,22 @@ final class DeparturesStoreTests: XCTestCase {
         await makeStore().save(snapshot)
 
         let restored = await makeStore().snapshot(for: "8500010")
+        XCTAssertEqual(restored, snapshot)
+    }
+
+    func testSnapshotSeesSaveFromAnotherStoreInTheSameProcess() async {
+        let snapshot = DeparturesSnapshot(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            rows: [],
+            fetchedAt: Date(timeIntervalSince1970: 1_796_409_600)
+        )
+        let writer = makeStore()
+        let reader = makeStore()
+
+        await writer.save(snapshot)
+
+        let restored = await reader.snapshot(for: "8500010")
         XCTAssertEqual(restored, snapshot)
     }
 
@@ -221,6 +295,35 @@ final class DeparturesStoreTests: XCTestCase {
             XCTAssertEqual(
                 DeparturesRefreshSchedule.nextRefreshDate(now: now, rows: rows),
                 now.addingTimeInterval(test.expected),
+                test.name
+            )
+        }
+    }
+
+    func testEntryDatesAdvanceAtEachFutureDeparture() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cases: [(name: String, offsets: [TimeInterval], expected: [TimeInterval])] = [
+            ("empty", [], [0]),
+            ("past departures ignored", [-300, -60], [0]),
+            (
+                "future boundaries with duplicate time",
+                [300, -60, 600, 600],
+                [0, 301, 601]
+            ),
+        ]
+
+        for test in cases {
+            let rows = test.offsets.map {
+                DepartureRow(
+                    line: "S3",
+                    direction: "Olten",
+                    date: now.addingTimeInterval($0)
+                )
+            }
+
+            XCTAssertEqual(
+                DeparturesRefreshSchedule.entryDates(now: now, rows: rows),
+                test.expected.map { now.addingTimeInterval($0) },
                 test.name
             )
         }

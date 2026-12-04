@@ -57,7 +57,17 @@ public actor DeparturesStore {
     }
 
     public func snapshot(for stationID: String) -> DeparturesSnapshot? {
-        snapshots[stationID]
+        if let snapshot = snapshots[stationID] {
+            return snapshot
+        }
+
+        // Another provider/store in the same extension process may have saved
+        // this station after this actor was created.
+        let persisted = Self.load(from: defaults)
+        for (id, snapshot) in persisted where snapshots[id] == nil {
+            snapshots[id] = snapshot
+        }
+        return snapshots[stationID]
     }
 
     public func save(_ snapshot: DeparturesSnapshot) {
@@ -154,10 +164,19 @@ public struct DeparturesService: Sendable {
                 fetchedAt: now,
                 error: nil
             )
+        } catch is CancellationError {
+            // WidgetKit cancelled this reload; there is no failure to surface.
+            let cached = await store.snapshot(for: stationID)
+            return DeparturesWidgetData(
+                stationName: cached?.stationName ?? stationName,
+                rows: cached?.rows ?? [],
+                fetchedAt: cached?.fetchedAt,
+                error: nil
+            )
         } catch {
             let cached = await store.snapshot(for: stationID)
             return DeparturesWidgetData(
-                stationName: stationName,
+                stationName: cached?.stationName ?? stationName,
                 rows: cached?.rows ?? [],
                 fetchedAt: cached?.fetchedAt,
                 error: error.localizedDescription
@@ -171,6 +190,7 @@ public struct DeparturesService: Sendable {
 public enum DeparturesRefreshSchedule {
     public static let maximumInterval: TimeInterval = 30 * 60
     public static let departureGrace: TimeInterval = 60
+    static let boundaryOffset: TimeInterval = 1
 
     public static func nextRefreshDate(
         now: Date,
@@ -181,5 +201,26 @@ public enum DeparturesRefreshSchedule {
             return cap
         }
         return min(last.addingTimeInterval(departureGrace), cap)
+    }
+
+    /// Entry dates for one fetched timeline. The first entry is the fetch
+    /// itself; one extra entry per future departure advances the small family's
+    /// "next" row without another network request.
+    public static func entryDates(
+        now: Date,
+        rows: [DepartureRow]
+    ) -> [Date] {
+        var dates = [now]
+        var seen: Set<Date> = [now]
+
+        let boundaries = rows.map(\.date)
+            .filter { $0 > now }
+            .map { $0.addingTimeInterval(boundaryOffset) }
+            .sorted()
+
+        for boundary in boundaries where seen.insert(boundary).inserted {
+            dates.append(boundary)
+        }
+        return dates
     }
 }

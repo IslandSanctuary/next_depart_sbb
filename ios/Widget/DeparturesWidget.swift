@@ -41,6 +41,18 @@ struct DeparturesEntry: TimelineEntry {
     var nextRow: DepartureRow? {
         rows.first(where: { $0.date >= date }) ?? rows.first
     }
+
+    func replacingDate(_ date: Date) -> DeparturesEntry {
+        DeparturesEntry(
+            date: date,
+            stationID: stationID,
+            stationName: stationName,
+            rows: rows,
+            fetchedAt: fetchedAt,
+            error: error,
+            isPlaceholder: isPlaceholder
+        )
+    }
 }
 
 extension DeparturesEntry {
@@ -125,7 +137,11 @@ struct DeparturesProvider: AppIntentTimelineProvider {
             now: entry.date,
             rows: entry.rows
         )
-        return Timeline(entries: [entry], policy: .after(refresh))
+        let entries = DeparturesRefreshSchedule.entryDates(
+            now: entry.date,
+            rows: entry.rows
+        ).map(entry.replacingDate)
+        return Timeline(entries: entries, policy: .after(refresh))
     }
 
     private func entry(for configuration: DeparturesWidgetIntent) async -> DeparturesEntry {
