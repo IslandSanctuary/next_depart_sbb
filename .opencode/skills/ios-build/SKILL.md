@@ -15,7 +15,8 @@ xcodebuild -version
 command -v xcodegen
 ```
 
-Xcode 15.3 or newer is required (the project has been built with 27.x).
+Xcode 16 or newer is required: XcodeGen 2.49 defaults to the `xcode16_0` project
+format (`objectVersion = 77`), which older Xcode releases cannot open.
 `project.yml` needs XcodeGen 2.49.0 or newer — it declares that minimum itself.
 
 **If `xcodegen` is missing, stop here.** Do not install system software as part
