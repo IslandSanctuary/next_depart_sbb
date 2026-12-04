@@ -117,6 +117,7 @@ public struct SBBAPI {
 
         for attempt in 1...maxAttempts {
             do {
+                try Task.checkCancellation()
                 return try await perform(url)
             } catch let error as SBBAPIError {
                 guard isRetryable(error) else {
@@ -147,9 +148,13 @@ public struct SBBAPI {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
-        } catch let error as URLError {
-            throw SBBAPIError.transport(error.code)
         } catch {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            if let error = error as? URLError {
+                throw SBBAPIError.transport(error.code)
+            }
             throw SBBAPIError.transport(.unknown)
         }
 
