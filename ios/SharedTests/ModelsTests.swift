@@ -71,4 +71,14 @@ final class ModelsTests: XCTestCase {
             Date(timeIntervalSince1970: 1_796_410_200)
         )
     }
+
+    func testMissingResponseArraysDecodeAsEmpty() throws {
+        let empty = Data("{}".utf8)
+
+        let locations = try JSONDecoder().decode(LocationsResponse.self, from: empty)
+        XCTAssertTrue(locations.stations.isEmpty)
+
+        let stationboard = try JSONDecoder().decode(StationboardResponse.self, from: empty)
+        XCTAssertTrue(stationboard.stationboard.isEmpty)
+    }
 }
