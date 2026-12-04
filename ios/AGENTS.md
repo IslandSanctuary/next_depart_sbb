@@ -15,7 +15,7 @@ manifest; the `.xcodeproj` does not exist in the repository.
 
 ```sh
 brew install xcodegen     # once per machine; the manifest needs >= 2.49.0
-cd ios && xcodegen generate
+xcodegen generate         # run from this directory
 ```
 
 Building needs Xcode 16 or newer: XcodeGen's default `xcode16_0` project format
@@ -38,8 +38,8 @@ never commit it, the generated `**/Info.plist` files, or `ios/build/`.
 | `SharedKitTests` | iOS unit tests | `com.islandsanctuary.SharedKitTests` | iOS 17 |
 
 Schemes: `NextDepart` (builds the app + widget, runs `SharedKitTests`),
-`NextDepartWatch`, `SharedKit` (tests with coverage), plus the two extension
-schemes.
+`NextDepartWatch`, and `SharedKit` (tests with coverage). The widget extensions
+have no shared scheme of their own — build them through their host app's scheme.
 
 Source layout, all inside `ios/`:
 

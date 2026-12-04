@@ -169,4 +169,6 @@ The repo also ships agent tooling under `.opencode/`:
 
 - `build` / `run` / `test` / `release` skills for the day-to-day loop;
 - a read-only `reviewer` subagent for spec-aware code review;
-- a `qa` subagent for end-to-end smoke tests against the live API.
+- a `qa` subagent for end-to-end smoke tests against the live API;
+- `ios-build` / `ios-run` / `ios-test` skills, an `ios-reviewer` subagent, and an
+  `ios-qa` subagent for the SwiftUI apps in `ios/` — see `ios/AGENTS.md`.

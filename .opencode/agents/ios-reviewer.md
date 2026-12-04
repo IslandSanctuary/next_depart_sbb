@@ -16,7 +16,10 @@ station, ported from the Go CLI in the repository root.
 
 Review the current changes (`git diff` context provided to you, or read the
 files directly). Do not edit files and do not run shell commands — report
-findings only.
+findings only. Your shell access is denied, so you cannot run `git diff`
+yourself: if the prompt does not include a diff or name the changed files, begin
+your report by saying so and review only the files you can read, rather than
+guessing which ones changed.
 
 Check, in this order:
 
