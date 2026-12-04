@@ -1,0 +1,20 @@
+{
+  "stations": [
+    {
+      "id": "8590140",
+      "name": "Basel, Peter-Merian"
+    },
+    {
+      "id": "8500010",
+      "name": "Basel SBB"
+    },
+    {
+      "id": "",
+      "name": "Missing id"
+    },
+    {
+      "id": "8503000",
+      "name": ""
+    }
+  ]
+}
