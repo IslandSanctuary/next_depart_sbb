@@ -1,0 +1,54 @@
+{
+  "station": {
+    "id": "8500010",
+    "name": "Basel SBB"
+  },
+  "stationboard": [
+    {
+      "name": "S3",
+      "category": "S",
+      "number": "3",
+      "to": "Olten",
+      "stop": {
+        "departure": "2026-12-04T19:45:00+0100",
+        "departureTimestamp": 1796409900,
+        "prognosis": {
+          "departure": "2026-12-04T19:47:00+0100"
+        }
+      }
+    },
+    {
+      "name": "10",
+      "category": "T",
+      "number": "010",
+      "to": "Dornach, Bahnhof",
+      "stop": {
+        "departure": "2026-12-04T19:50:00+0100",
+        "departureTimestamp": 1796410200
+      }
+    },
+    {
+      "name": "50",
+      "category": "B",
+      "number": "50",
+      "to": "Allschwil, Dorf",
+      "stop": {
+        "departure": "2026-12-04T19:55:00+0100",
+        "departureTimestamp": null
+      }
+    },
+    {
+      "name": "IC 3",
+      "category": "IC",
+      "number": "3",
+      "to": "Zürich HB",
+      "stop": {
+        "departure": "not a timestamp",
+        "departureTimestamp": null,
+        "prognosis": {
+          "departure": ""
+        }
+      }
+    }
+  ]
+}
