@@ -78,10 +78,12 @@ ios/
 
 ### Widget
 
-- **Timeline strategy**: one fetch per timeline reload (limit ~10), countdowns
-  rendered with `Text(timerInterval:)` so they tick live without extra entries;
-  timeline re-arms after the last departure passes or ~30 min. Works within
-  WidgetKit's refresh budget (~15–30 min cadence) instead of fighting it.
+- **Timeline strategy**: one fetch per timeline reload (limit ~10), then one
+  entry per future departure boundary from that same fetch so the small family
+  advances to the next service. Countdowns are rendered with
+  `Text(timerInterval:)` so they tick live between entries; the timeline re-arms
+  after the last departure passes or ~30 min. Works within WidgetKit's refresh
+  budget (~15–30 min cadence) instead of fighting it.
 - **Configuration**: `StationEntity` + `DeparturesWidgetIntent` with an
   `@Parameter`; `entities(matching:)` performs the live locations search.
   Resolved stations are cached in local defaults so identifiers can be restored
@@ -90,7 +92,8 @@ ios/
   saved-station list lands (milestone 6).
 - **Recovery parity with the TUI**: a failed fetch keeps the last good rows +
   `⚠` marker and error line, retried on the next reload — same contract as
-  `tui.go`. Cache lives in `DeparturesStore` (App Group `UserDefaults`).
+  `tui.go`. Cache lives in `DeparturesStore` (standard `UserDefaults` until the
+  milestone-6 App Group move).
 - **Families**:
   - iOS small: next departure, big live countdown
   - iOS medium: 4 rows; iOS large: 8 rows
