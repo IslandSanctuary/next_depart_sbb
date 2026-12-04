@@ -119,10 +119,28 @@ public struct Prognosis: Decodable, Equatable, Sendable {
 
 struct LocationsResponse: Decodable {
     let stations: [StationMatch]
+
+    private enum CodingKeys: String, CodingKey {
+        case stations
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stations = try container.decodeIfPresent([StationMatch].self, forKey: .stations) ?? []
+    }
 }
 
 struct StationboardResponse: Decodable {
     let stationboard: [Departure]
+
+    private enum CodingKeys: String, CodingKey {
+        case stationboard
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stationboard = try container.decodeIfPresent([Departure].self, forKey: .stationboard) ?? []
+    }
 }
 
 /// Parses the API's ISO timestamps, which use an offset without a colon
