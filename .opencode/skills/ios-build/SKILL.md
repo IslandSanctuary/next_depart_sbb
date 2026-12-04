@@ -75,8 +75,18 @@ xcodebuild test -quiet -project NextDepart.xcodeproj -scheme SharedKit \
   -derivedDataPath build/DerivedData
 ```
 
-A passing run ends with `** TEST SUCCEEDED **` and a zero exit code. The `SharedKit`
-scheme gathers coverage data.
+A passing run exits 0. `-quiet` suppresses the `** TEST SUCCEEDED **` summary
+line, so read the counts from the result bundle instead of the log:
+
+```sh
+RESULT=$(ls -dt build/DerivedData/Logs/Test/*.xcresult | head -1)
+xcrun xcresulttool get test-results summary --path "$RESULT" \
+  | jq '{result, totalTestCount, passedTests, failedTests}'
+```
+
+Expect `result: "Passed"` and `failedTests: 0`. Drop `-quiet` from the
+`xcodebuild test` command when you want the per-test lines in the log. The
+`SharedKit` scheme gathers coverage data.
 
 ## 5. Optional: formatting
 
