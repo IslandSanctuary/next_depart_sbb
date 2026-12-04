@@ -1,8 +1,9 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: milestone 3 (station entity) complete — the shared data layer plus the
-App Intents station entity, identifier resolution, and live locations search,
-with URLProtocol-stub tests. Next up is the iOS widget.
+Status: milestone 4 (iOS widget) complete — the intent-configured timeline
+provider, small/medium/large families, last-good-data recovery, and widget deep
+links are in place, with the shared cache/service covered by unit tests. Next up
+is the watchOS accessory widget.
 Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
 move or change. Project instructions, agents, and skills for the iOS work live in
 `ios/AGENTS.md` and `.opencode/`.
@@ -31,6 +32,7 @@ ios/
     DepartureLogic.swift           # ports of lineLabel, departureTime precedence, countdown
     StationEntity.swift            # App Intent entity + EntityQuery (live search)
     DeparturesStore.swift          # per-station last-good-data cache (stale/⚠ recovery)
+    DeepLink.swift                 # widget → app station URL contract
     Support/                       # Info.plist settings, App Group constants
   App/                             # NextDepart — iOS host app
     StationList/                   # add (search) / delete stations, persisted via App Group
