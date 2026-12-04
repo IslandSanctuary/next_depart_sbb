@@ -83,6 +83,48 @@ final class URLProtocolStub: URLProtocol {
     override func stopLoading() {}
 }
 
+/// Records the retry delays passed to the injected sleeper.
+final class SleepRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedDelays: [Duration] = []
+
+    func record(_ delay: Duration) {
+        lock.lock()
+        defer { lock.unlock() }
+        storedDelays.append(delay)
+    }
+
+    var delays: [Duration] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedDelays
+    }
+}
+
+/// An async gate that ignores task cancellation, so a test can cancel a task
+/// and then release it into the API call.
+actor AsyncGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func open() {
+        isOpen = true
+        for waiter in waiters {
+            waiter.resume()
+        }
+        waiters.removeAll()
+    }
+}
+
 /// Loads JSON fixtures from the test bundle.
 enum Fixtures {
     static func data(_ name: String) throws -> Data {

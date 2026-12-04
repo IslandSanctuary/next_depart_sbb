@@ -39,12 +39,14 @@ public struct SBBAPI {
     static let requestTimeout: TimeInterval = 15
     static let defaultMaxAttempts = 3
     static let defaultRetryBaseDelay: Duration = .milliseconds(500)
+    static let maxResponseSize = 1_048_576
 
     private let session: URLSession
     private let locationsURL: String
     private let stationboardURL: String
     private let maxAttempts: Int
     private let retryBaseDelay: Duration
+    private let sleep: @Sendable (Duration) async throws -> Void
 
     public init(session: URLSession = .shared) {
         self.init(
@@ -52,7 +54,8 @@ public struct SBBAPI {
             locationsURL: Self.defaultLocationsURL,
             stationboardURL: Self.defaultStationboardURL,
             maxAttempts: Self.defaultMaxAttempts,
-            retryBaseDelay: Self.defaultRetryBaseDelay
+            retryBaseDelay: Self.defaultRetryBaseDelay,
+            sleep: { try await Task.sleep(for: $0) }
         )
     }
 
@@ -62,13 +65,16 @@ public struct SBBAPI {
         locationsURL: String,
         stationboardURL: String,
         maxAttempts: Int,
-        retryBaseDelay: Duration
+        retryBaseDelay: Duration,
+        sleep: @escaping @Sendable (Duration) async throws -> Void
     ) {
+        precondition(maxAttempts > 0, "maxAttempts must be positive")
         self.session = session
         self.locationsURL = locationsURL
         self.stationboardURL = stationboardURL
         self.maxAttempts = maxAttempts
         self.retryBaseDelay = retryBaseDelay
+        self.sleep = sleep
     }
 
     /// Searches for stations matching `query`, dropping entries without an id
@@ -113,7 +119,7 @@ public struct SBBAPI {
     }
 
     private func fetch<Response: Decodable>(_ url: URL) async throws -> Response {
-        var lastError: SBBAPIError = .invalidURL
+        var lastError: SBBAPIError?
 
         for attempt in 1...maxAttempts {
             do {
@@ -131,11 +137,14 @@ public struct SBBAPI {
 
                 let delay = retryBaseDelay * (1 << (attempt - 1))
                 if delay > .zero {
-                    try await Task.sleep(for: delay)
+                    try await sleep(delay)
                 }
             }
         }
 
+        guard let lastError else {
+            throw SBBAPIError.invalidURL
+        }
         throw SBBAPIError.exhausted(attempts: maxAttempts, last: lastError)
     }
 
@@ -163,6 +172,9 @@ public struct SBBAPI {
         }
         guard http.statusCode == 200 else {
             throw SBBAPIError.httpStatus(http.statusCode)
+        }
+        guard data.count <= Self.maxResponseSize else {
+            throw SBBAPIError.decoding
         }
 
         do {
