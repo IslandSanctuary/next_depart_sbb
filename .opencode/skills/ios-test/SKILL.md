@@ -5,8 +5,9 @@ description: Smoke-test procedure for the built iOS and watchOS apps and widgets
 
 # Test NextDepart iOS
 
-Run from `ios/`. Build first with the `ios-build` skill (generate, build both
-apps, run the unit tests); this skill covers what a build cannot prove — that the
+Run every command in this skill from `ios/` (the sibling `ios-build` skill uses
+the same working directory). Build first with `ios-build` — generate, build both
+apps, run the unit tests; this skill covers what a build cannot prove: that the
 products launch and behave.
 
 ```sh
@@ -33,14 +34,19 @@ Products after a build:
 ## Case 1 — Project regenerates cleanly
 
 ```sh
+command -v xcodegen || { echo "xcodegen missing: brew install xcodegen"; }
+git status --porcelain            # record the starting state
 rm -rf NextDepart.xcodeproj
 xcodegen generate
-cd .. && git status --porcelain && cd ios
+git status --porcelain            # must match the recorded state
+git ls-files -- '*.xcodeproj' 'build' '*/Info.plist'   # must print nothing
 ```
 
-**Pass:** generation succeeds and `git status` stays clean (no generated project,
-`Info.plist`, or build output is tracked). An unexpected tracked change means a
-generated artifact leaked into the repository.
+**Pass:** generation succeeds, `git status` before and after is identical (no new
+untracked or modified files), and `git ls-files` prints nothing — generated
+project, `Info.plist`, and build output stay untracked. Check for `xcodegen`
+before deleting the project, so a missing tool does not leave the tree without a
+generated project.
 
 ## Case 2 — Builds and unit tests
 
@@ -57,17 +63,24 @@ xcrun simctl uninstall "$UDID" com.islandsanctuary.NextDepart 2>/dev/null || tru
 xcrun simctl install "$UDID" build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app
 xcrun simctl launch "$UDID" com.islandsanctuary.NextDepart
 sleep 3
-xcrun simctl spawn "$UDID" launchctl list | grep com.islandsanctuary.NextDepart
+xcrun simctl spawn "$UDID" launchctl list | awk -F'\t' \
+  -v app=com.islandsanctuary.NextDepart \
+  '$1 ~ /^[0-9]+$/ && $2 == 0 && index($3, "UIKitApplication:" app "[") { found = 1 }
+   END { exit !found }'
+echo "alive exit=$?"
 xcrun simctl io "$UDID" screenshot build/qa-iphone.png
 ```
 
-**Pass:** `launch` prints a PID and exits 0; three seconds later `launchctl list`
-still shows a live PID with status `0` (for example
-`82492	0	UIKitApplication:com.islandsanctuary.NextDepart[...]`); the screenshot
-shows the app's own UI, not the springboard. A missing entry, a `-` PID, a
-non-zero status, or a `simctl launch` error means it crashed — check
-`~/Library/Logs/DiagnosticReports/` for a `NextDepart-*.ips` and quote the
-`termination` reason.
+The `awk` check requires a numeric PID in column 1, status `0` in column 2, and
+the exact `UIKitApplication:<bundle-id>[` label in column 3. Matching the
+trailing `[` matters: a plain substring grep would also match the widget
+extension (`…NextDepart.Widgets`), so a crashed host app could look alive.
+
+**Pass:** `simctl launch` prints a PID and exits 0, **and** `alive exit=0`. A
+missing entry, a `-` PID, a non-zero status, or a `simctl launch` error means it
+crashed — check `~/Library/Logs/DiagnosticReports/` for a `NextDepart-*.ips` and
+quote the `termination` reason. The screenshot must show the app's own UI, not
+the springboard.
 
 ## Case 4 — iOS widget extension is embedded
 
@@ -88,12 +101,17 @@ xcrun simctl uninstall "$WUDID" com.islandsanctuary.NextDepart.watchkitapp 2>/de
 xcrun simctl install "$WUDID" build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app
 xcrun simctl launch "$WUDID" com.islandsanctuary.NextDepart.watchkitapp
 sleep 3
-xcrun simctl spawn "$WUDID" launchctl list | grep com.islandsanctuary.NextDepart.watchkitapp
+xcrun simctl spawn "$WUDID" launchctl list | awk -F'\t' \
+  -v app=com.islandsanctuary.NextDepart.watchkitapp \
+  '$1 ~ /^[0-9]+$/ && $2 == 0 && index($3, "UIKitApplication:" app "[") { found = 1 }
+   END { exit !found }'
+echo "alive exit=$?"
 xcrun simctl io "$WUDID" screenshot build/qa-watch.png
 ```
 
-**Pass:** same criteria as case 3, on the watch simulator. Also confirm the
-framework sits in the bundle root, not in a `Frameworks` directory:
+**Pass:** same criteria as case 3 (`alive exit=0`, screenshot shows the watch
+app), on the watch simulator. Also confirm the framework sits in the bundle root,
+not in a `Frameworks` directory:
 
 ```sh
 ls build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/

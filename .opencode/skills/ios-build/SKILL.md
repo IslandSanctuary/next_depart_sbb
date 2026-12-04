@@ -5,8 +5,9 @@ description: Generate the XcodeGen project, build the iOS and watchOS apps with 
 
 # Build NextDepart iOS
 
-Everything runs from `ios/`. Build output goes to `ios/build/DerivedData/`,
-which is gitignored.
+Run every command in this skill from `ios/` — it uses paths relative to that
+directory and never changes directory itself. Build output goes to
+`build/DerivedData/`, which is gitignored.
 
 ## 1. Check prerequisites
 
@@ -33,7 +34,6 @@ after any change to `project.yml` or after adding/renaming source files, because
 XcodeGen resolves source globs at generation time:
 
 ```sh
-cd ios
 xcodegen generate
 ```
 
@@ -42,8 +42,9 @@ fix it rather than ignoring it.
 
 ## 3. Build both apps
 
-Add `-quiet` to keep the log readable. Failures still print `error:` lines and
-`** BUILD FAILED **`, and the exit code is authoritative.
+Add `-quiet` to keep the log readable. It suppresses the success banner, so treat
+the exit code as authoritative: success prints nothing, failure prints `error:`
+lines and exits non-zero. Never infer success from the absence of a banner.
 
 ```sh
 # iOS app + NextDepartWidgets extension
@@ -65,6 +66,7 @@ one and fall back to the first available iPhone (several runtimes often register
 devices with the same name, so select by UDID):
 
 ```sh
+rm -rf build/TestResults.xcresult      # xcodebuild refuses to overwrite a bundle
 UDID=$(xcrun simctl list devices available -j \
   | jq -r '[.devices | to_entries[]
             | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS"))
@@ -73,19 +75,22 @@ UDID=$(xcrun simctl list devices available -j \
 
 xcodebuild test -quiet -project NextDepart.xcodeproj -scheme SharedKit \
   -destination "platform=iOS Simulator,id=$UDID" \
-  -derivedDataPath build/DerivedData
+  -derivedDataPath build/DerivedData \
+  -resultBundlePath build/TestResults.xcresult
 ```
 
+Deleting the bundle first matters: a stale one would hide the result of this run.
+
 A passing run exits 0. `-quiet` suppresses the `** TEST SUCCEEDED **` summary
-line, so read the counts from the result bundle instead of the log:
+line, so read the counts from the result bundle — but only after a zero exit:
 
 ```sh
-RESULT=$(ls -dt build/DerivedData/Logs/Test/*.xcresult | head -1)
-xcrun xcresulttool get test-results summary --path "$RESULT" \
+xcrun xcresulttool get test-results summary --path build/TestResults.xcresult \
   | jq '{result, totalTestCount, passedTests, failedTests}'
 ```
 
-Expect `result: "Passed"` and `failedTests: 0`. Drop `-quiet` from the
+Pass requires `result: "Passed"`, `failedTests: 0`, **and** `totalTestCount > 0`
+— a green run that executed no tests is a failure. Drop `-quiet` from the
 `xcodebuild test` command when you want the per-test lines in the log. The
 `SharedKit` scheme gathers coverage data.
 
