@@ -84,7 +84,7 @@ private struct DeparturesListView: View {
     let rowLimit: Int
 
     private var rows: [DepartureRow] {
-        Array(entry.rows.prefix(rowLimit))
+        Array(entry.upcomingRows.prefix(rowLimit))
     }
 
     var body: some View {

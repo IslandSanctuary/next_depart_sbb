@@ -17,6 +17,24 @@ final class DeparturesEntryTests: XCTestCase {
         XCTAssertEqual(entry.nextRow?.direction, "Direction 3")
     }
 
+    func testUpcomingRowsSkipDepartedServices() {
+        let entry = makeEntry(offsets: [-300, -60, 120, 300])
+
+        XCTAssertEqual(
+            entry.upcomingRows.map(\.direction),
+            ["Direction 3", "Direction 4"]
+        )
+    }
+
+    func testUpcomingRowsFallBackWhenAllDeparted() {
+        let entry = makeEntry(offsets: [-300, -60])
+
+        XCTAssertEqual(
+            entry.upcomingRows.map(\.direction),
+            ["Direction 1", "Direction 2"]
+        )
+    }
+
     func testNextRowFallsBackToFirstRowWhenAllDeparted() {
         let entry = makeEntry(offsets: [-300, -60])
 
