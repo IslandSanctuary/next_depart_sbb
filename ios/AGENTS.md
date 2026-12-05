@@ -24,7 +24,8 @@ Building needs Xcode 16 or newer: XcodeGen's default `xcode16_0` project format
 Regenerate after **any** change to `project.yml` and after adding or renaming
 source files — XcodeGen globs the source directories, so a new file is invisible
 to the build until the project is regenerated. Never edit the generated project;
-never commit it, the generated `**/Info.plist` files, or `ios/build/`.
+never commit it, the generated `**/Info.plist` and `**/*.entitlements` files, or
+`ios/build/`.
 
 ## Targets
 
@@ -44,8 +45,9 @@ have no shared scheme of their own — build them through their host app's schem
 Source layout, all inside `ios/`:
 
 ```text
-Shared/        → SharedKit: API client, models, logic, App Intents, cache
-App/           → NextDepart: station management, board preview, deep links
+Shared/        → SharedKit: API client, models, logic, App Intents, cache,
+                 saved stations, App Group constants
+App/           → NextDepart: station management, preview board, About, deep links
 Widget/        → NextDepartWidgets: timeline provider + family views
 WatchApp/      → NextDepartWatch: minimal host app
 WatchWidget/   → NextDepartWatchWidgets: accessory-family views
@@ -124,6 +126,19 @@ them over retyping the invocations.
   `Library not loaded: @rpath/SharedKit.framework/SharedKit`.
 - **Access control**: `SharedKit` types and members consumed by the apps and
   extensions need an explicit `public`.
+- **Shared storage**: the saved station list (`SavedStationsStore`), the entity
+  cache (`StationEntityCache`), and the widget departure snapshots
+  (`DeparturesStore`) all default to `AppGroup.sharedDefaults()`, backed by
+  `group.com.islandsanctuary.NextDepart` in every target's entitlements. The app
+  must write through those stores so widgets see changes. Each read decodes from
+  defaults rather than caching, and corrupt data is ignored instead of crashing.
+  iOS and watchOS use separate containers (the watch is standalone), so widget
+  suggestions on watchOS fall back to names that widget resolved itself.
+- **Host app**: the iOS app owns station management (debounced locations search,
+  add/delete, immediate persistence), a preview board with the same
+  fetch/recovery contract as the widgets plus a 60 s local refresh, and stores
+  stations in the App Group so they become the widget configuration
+  suggestions. Regenerate the project when adding app files.
 - **Testing**: unit tests stub the network with a custom `URLProtocol` and
   bundled fixtures. Never call the live API from a test.
 - **No force unwraps** outside test code, and no `try!` on decoding or file I/O.
