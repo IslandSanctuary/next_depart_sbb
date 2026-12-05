@@ -85,10 +85,12 @@ ios/
 
 - **Timeline strategy**: one fetch per timeline reload (limit ~10), then one
   entry per future departure boundary from that same fetch so the small family
-  advances to the next service. Countdowns are rendered with
-  `Text(timerInterval:)` so they tick live between entries; the timeline re-arms
-  after the last departure passes or ~30 min. Works within WidgetKit's refresh
-  budget (~15–30 min cadence) instead of fighting it.
+  advances to the next service. Countdowns show whole minutes rounded to the
+  nearest minute (`2:14` → `2'`, `2:33` → `3'`), so the timeline also carries an
+  entry at every minute flip; no seconds are shown and no extra network request
+  is needed. The timeline re-arms after the last departure passes or ~30 min.
+  Works within WidgetKit's refresh budget (~15–30 min cadence) instead of
+  fighting it.
 - **Configuration**: `StationEntity` + `DeparturesWidgetIntent` with an
   `@Parameter`; `entities(matching:)` performs the live locations search.
   Resolved stations are cached in the shared App Group container so identifiers

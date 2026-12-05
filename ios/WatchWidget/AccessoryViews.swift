@@ -173,14 +173,7 @@ private struct AccessoryInlineView: View {
     }
 
     private func countdownText(for row: DepartureRow) -> Text {
-        if row.date <= entry.date {
-            return Text("now")
-        }
-        return Text(
-            timerInterval: entry.date...row.date,
-            countsDown: true,
-            showsHours: false
-        )
+        Text(DepartureLogic.roundedCountdown(until: row.date, now: entry.date))
     }
 }
 
@@ -220,15 +213,9 @@ private struct AccessoryCountdown: View {
     let reference: Date
 
     var body: some View {
-        if departure <= reference {
-            Text("now")
-        } else {
-            Text(
-                timerInterval: reference...departure,
-                countsDown: true,
-                showsHours: false
-            )
-        }
+        // The provider adds a timeline entry at every minute flip, so rendering
+        // the rounded minutes from the entry date stays accurate.
+        Text(DepartureLogic.roundedCountdown(until: departure, now: reference))
     }
 }
 

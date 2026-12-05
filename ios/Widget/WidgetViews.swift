@@ -177,7 +177,7 @@ private struct DepartureRowView: View {
             CountdownText(departure: row.date, reference: reference)
                 .font(.caption.monospacedDigit().weight(.semibold))
                 .foregroundStyle(WidgetColors.countdown)
-                .frame(width: 46, alignment: .trailing)
+                .frame(width: 30, alignment: .trailing)
         }
         .frame(minHeight: 18)
     }
@@ -188,15 +188,9 @@ private struct CountdownText: View {
     let reference: Date
 
     var body: some View {
-        if departure <= reference {
-            Text("now")
-        } else {
-            Text(
-                timerInterval: reference...departure,
-                countsDown: true,
-                showsHours: false
-            )
-        }
+        // WidgetKit renders a new snapshot at each timeline entry; the provider
+        // adds one at every minute flip so this stays accurate without seconds.
+        Text(DepartureLogic.roundedCountdown(until: departure, now: reference))
     }
 }
 
