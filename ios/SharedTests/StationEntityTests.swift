@@ -89,6 +89,30 @@ final class StationEntityTests: XCTestCase {
         XCTAssertEqual(URLProtocolStub.requests.count, 1)
     }
 
+    func testEntitiesForResolvesSavedStationsWithoutNetwork() async throws {
+        _ = await makeSavedStations().add(
+            SavedStation(id: "8500010", name: "Basel SBB")
+        )
+
+        let entities = try await makeQuery().entities(for: ["8500010"])
+
+        XCTAssertEqual(entities.map(\.name), ["Basel SBB"])
+        XCTAssertTrue(URLProtocolStub.requests.isEmpty)
+    }
+
+    func testEntitiesForPrefersSavedNameOverCachedName() async throws {
+        try enqueueFixture("locations")
+        _ = try await makeQuery().entities(matching: "Basel")
+        _ = await makeSavedStations().add(
+            SavedStation(id: "8500010", name: "Basel Hauptbahnhof")
+        )
+
+        let entities = try await makeQuery().entities(for: ["8500010"])
+
+        XCTAssertEqual(entities.map(\.name), ["Basel Hauptbahnhof"])
+        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+    }
+
     func testEntitiesForLabelsUnknownIdentifiersWithoutNetwork() async throws {
         let entities = try await makeQuery().entities(for: ["999"])
 
@@ -117,27 +141,35 @@ final class StationEntityTests: XCTestCase {
         XCTAssertTrue(suggestions.isEmpty)
     }
 
-    func testSuggestedEntitiesReturnsCachedStationsSortedByName() async throws {
+    func testResolvedSearchResultsAreNotSuggestedUntilSaved() async throws {
         let query = makeQuery()
-        let emptySuggestions = try await query.suggestedEntities()
-        XCTAssertTrue(emptySuggestions.isEmpty)
-
         try enqueueFixture("locations")
         _ = try await query.entities(matching: "Basel")
 
         let suggestions = try await query.suggestedEntities()
+        XCTAssertTrue(suggestions.isEmpty)
 
-        XCTAssertEqual(suggestions.map(\.name), ["Basel SBB", "Basel, Peter-Merian"])
+        _ = await makeSavedStations().add(
+            SavedStation(id: "8500010", name: "Basel SBB")
+        )
+        let savedSuggestions = try await query.suggestedEntities()
+        XCTAssertEqual(savedSuggestions.map(\.name), ["Basel SBB"])
     }
 
-    func testSuggestedEntitiesRestoresPersistedStations() async throws {
-        try enqueueFixture("locations")
-        _ = try await makeQuery().entities(matching: "Basel")
+    func testSuggestedEntitiesReturnsSavedStationsSortedByName() async throws {
+        let suggestions = makeSavedStations()
+        _ = await suggestions.add(
+            SavedStation(id: "8590140", name: "Basel, Peter-Merian")
+        )
+        _ = await suggestions.add(
+            SavedStation(id: "8500010", name: "Basel SBB")
+        )
 
-        let suggestions = try await makeQuery().suggestedEntities()
+        let entities = try await makeQuery().suggestedEntities()
 
-        XCTAssertEqual(suggestions.map(\.name), ["Basel SBB", "Basel, Peter-Merian"])
-        XCTAssertEqual(URLProtocolStub.requests.count, 1)
+        XCTAssertEqual(entities.map(\.id), ["8500010", "8590140"])
+        XCTAssertEqual(entities.map(\.name), ["Basel SBB", "Basel, Peter-Merian"])
+        XCTAssertTrue(URLProtocolStub.requests.isEmpty)
     }
 
     func testEntityIdentityUsesIdentifierOnly() {
@@ -183,8 +215,13 @@ final class StationEntityTests: XCTestCase {
                 retryBaseDelay: .zero,
                 sleep: { _ in }
             ),
-            cache: StationEntityCache(defaults: cacheDefaults)
+            cache: StationEntityCache(defaults: cacheDefaults),
+            savedStations: makeSavedStations()
         )
+    }
+
+    private func makeSavedStations() -> SavedStationsStore {
+        SavedStationsStore(defaults: UserDefaults(suiteName: suiteName)!)
     }
 
     private func enqueueFixture(_ name: String) throws {

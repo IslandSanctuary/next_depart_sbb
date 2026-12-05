@@ -43,16 +43,17 @@ public struct DeparturesSnapshot: Codable, Equatable, Sendable {
 }
 
 /// Per-station last-good-data cache, the widget equivalent of the TUI's
-/// in-memory station state. Standard defaults are used until the host app's
-/// shared App Group container lands in milestone 6. Each station has its own
-/// key so separate widget provider instances cannot overwrite each other.
+/// in-memory station state. Snapshots live in the App Group container so the
+/// app's preview board and the widget extensions share them. Each station has
+/// its own key so separate widget provider instances cannot overwrite each
+/// other.
 public actor DeparturesStore {
     static let storagePrefix = "DeparturesStore.snapshot."
 
     private let defaults: UserDefaults
     private var snapshots: [String: DeparturesSnapshot]
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = AppGroup.sharedDefaults()) {
         self.defaults = defaults
         snapshots = [:]
     }
