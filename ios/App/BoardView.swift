@@ -147,7 +147,7 @@ private struct DepartureBoardRow: View {
             Spacer(minLength: 8)
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(DepartureLogic.countdown(until: row.date, now: context.date))
+                Text(DepartureLogic.roundedCountdown(until: row.date, now: context.date))
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(row.date <= context.date ? Color.secondary : Color.green)
             }

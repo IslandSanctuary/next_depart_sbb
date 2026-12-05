@@ -373,6 +373,11 @@ final class DeparturesStoreTests: XCTestCase {
                 [300, -60, 600, 600],
                 [0, 31, 91, 151, 211, 271, 301, 331, 391, 451, 511, 571, 601]
             ),
+            (
+                "rows beyond the refresh horizon need no entries",
+                [1_900, 2_400],
+                [0]
+            ),
         ]
 
         for test in cases {

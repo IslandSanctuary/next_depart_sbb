@@ -229,13 +229,12 @@ public enum DeparturesRefreshSchedule {
 
         var boundaries: [Date] = []
         for row in rows where row.date > now {
-            boundaries.append(row.date.addingTimeInterval(boundaryOffset))
-
-            // Rows beyond the next refresh need no minute entries; the
-            // timeline reloads before they come into view.
+            // Rows beyond the horizon appear only after a reload, so they need
+            // neither a departure-boundary entry nor minute flips here.
             guard row.date <= horizon.addingTimeInterval(roundingFlipOffset) else {
                 continue
             }
+            boundaries.append(row.date.addingTimeInterval(boundaryOffset))
 
             var offset = roundingFlipOffset
             while true {
