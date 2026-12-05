@@ -1,9 +1,9 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: milestone 4 (iOS widget) complete — the intent-configured timeline
-provider, small/medium/large families, last-good-data recovery, and widget deep
-links are in place, with the shared cache/service covered by unit tests. Next up
-is the watchOS accessory widget.
+Status: milestone 5 (watchOS) complete — the minimal watch host app and the
+intent-configured accessory widget (circular gauge, rectangular rows, inline
+departure, corner countdown) share the iOS timeline provider, cache, and refresh
+schedule. Next up is the iOS host app.
 Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
 move or change. Project instructions, agents, and skills for the iOS work live in
 `ios/AGENTS.md` and `.opencode/`.
@@ -32,6 +32,7 @@ ios/
     DepartureLogic.swift           # ports of lineLabel, departureTime precedence, countdown
     StationEntity.swift            # App Intent entity + EntityQuery (live search)
     DeparturesStore.swift          # per-station last-good-data cache (stale/⚠ recovery)
+    DeparturesWidgetSupport.swift  # shared intent, timeline entry, and provider
     DeepLink.swift                 # widget → app station URL contract
     Support/                       # Info.plist settings, App Group constants
   App/                             # NextDepart — iOS host app
@@ -39,10 +40,11 @@ ios/
     BoardView.swift                # preview board, deep-link target
   Widget/                          # NextDepartWidgets — iOS widget extension
     DeparturesWidgetBundle.swift
-    DeparturesWidget.swift         # TimelineProvider + intent configuration
+    DeparturesWidget.swift         # intent configuration (provider lives in SharedKit)
     WidgetViews.swift              # small/medium/large views + placeholders
   WatchApp/                        # NextDepartWatch — minimal watchOS host app
   WatchWidget/                     # NextDepartWatchWidgets — watchOS widget extension
+    NextDepartWatchWidgets.swift   # intent configuration + accessory families
     AccessoryViews.swift           # circular/rectangular/inline/corner views
   SharedTests/                     # unit test target
     SBBAPI+Logic tests             # URLProtocol stubs (httptest analogue), API fixtures

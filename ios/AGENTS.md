@@ -111,7 +111,11 @@ them over retyping the invocations.
 - **Widgets**: one fetch per timeline reload, countdowns via
   `Text(timerInterval:)` so they tick without extra entries, `containerBackground`
   for the widget surface, and real placeholder/redacted states. Timeline reload
-  budget is roughly every 15–30 minutes — do not try to poll faster.
+  budget is roughly every 15–30 minutes — do not try to poll faster. The intent,
+  `DeparturesEntry`, and `DeparturesProvider` live in
+  `Shared/DeparturesWidgetSupport.swift`, so the iOS and watchOS extensions share
+  one fetch, cache, and recovery path; only the family views and widget
+  declarations are per-platform.
 - **watchOS bundles are flat**: a watch app's only rpath is `@executable_path`,
   so frameworks embed into the bundle root (`copy: {destination: wrapper}` in
   `project.yml`). Copying into `Frameworks/` makes the app abort at launch with
