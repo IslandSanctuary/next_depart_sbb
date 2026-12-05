@@ -107,7 +107,9 @@ them over retyping the invocations.
   table-driven tests.
 - **Recovery**: a failed fetch must keep the last good rows on screen, add a `⚠`
   marker and the error text, and retry on the next timeline reload. Never
-  replace good data with an error state.
+  replace good data with an error state. Watch accessory families show the
+  marker (rectangular also the error text); the other layouts have no room for
+  a full error line.
 - **Widgets**: one fetch per timeline reload, countdowns via
   `Text(timerInterval:)` so they tick without extra entries, `containerBackground`
   for the widget surface, and real placeholder/redacted states. Timeline reload
