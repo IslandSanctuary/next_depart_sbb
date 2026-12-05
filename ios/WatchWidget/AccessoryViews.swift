@@ -24,7 +24,7 @@ struct AccessoryDeparturesView: View {
         }
         .redacted(reason: entry.isPlaceholder ? .placeholder : [])
         .containerBackground(for: .widget) {
-            Color.clear
+            AccessoryWidgetBackground()
         }
     }
 }
@@ -54,6 +54,12 @@ private struct AccessoryCircularView: View {
                     .lineLimit(1)
             }
             .gaugeStyle(.accessoryCircularCapacity)
+            .overlay(alignment: .topTrailing) {
+                if entry.error != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 8))
+                }
+            }
         } else {
             AccessoryEmptyView(entry: entry)
         }
@@ -71,7 +77,7 @@ private struct AccessoryRectangularView: View {
     let entry: DeparturesEntry
 
     private var rows: [DepartureRow] {
-        Array(entry.rows.prefix(entry.error == nil ? 3 : 2))
+        Array(entry.upcomingRows.prefix(entry.error == nil ? 3 : 2))
     }
 
     var body: some View {
@@ -99,7 +105,7 @@ private struct AccessoryRectangularView: View {
                 }
                 if let error = entry.error {
                     Text(error)
-                        .font(.system(size: 8))
+                        .font(.caption2)
                         .lineLimit(1)
                 }
             }
@@ -142,10 +148,16 @@ private struct AccessoryInlineView: View {
         if !entry.isConfigured {
             Text("Next Depart: pick a station")
         } else if let next = entry.nextRow {
-            Text("\(next.line) ") + directionText(for: next) + countdownText(for: next)
+            Text("\(warningPrefix)\(next.line) ")
+                + directionText(for: next)
+                + countdownText(for: next)
         } else {
             Text("Next Depart: \(emptyMessage(for: entry).lowercased())")
         }
+    }
+
+    private var warningPrefix: String {
+        entry.error == nil ? "" : "⚠ "
     }
 
     private func directionText(for row: DepartureRow) -> Text {
@@ -169,13 +181,17 @@ private struct AccessoryInlineView: View {
 private struct AccessoryCornerView: View {
     let entry: DeparturesEntry
 
+    private var warningPrefix: String {
+        entry.error == nil ? "" : "⚠ "
+    }
+
     var body: some View {
         if let next = entry.nextRow {
             AccessoryCountdown(departure: next.date, reference: entry.date)
                 .font(.headline.monospacedDigit())
                 .lineLimit(1)
                 .widgetLabel {
-                    Text("\(next.line) \(next.direction)")
+                    Text("\(warningPrefix)\(next.line) \(next.direction)")
                         .lineLimit(1)
                 }
         } else {
@@ -213,7 +229,7 @@ private struct AccessoryEmptyView: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Image(systemName: entry.isConfigured ? "tram.fill" : "plus.circle.fill")
+            Image(systemName: emptySymbol)
                 .font(.caption)
             Text(emptyMessage(for: entry))
                 .font(.system(size: 9, weight: .semibold))
@@ -221,6 +237,13 @@ private struct AccessoryEmptyView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
         }
+    }
+
+    private var emptySymbol: String {
+        if entry.error != nil {
+            return "exclamationmark.triangle.fill"
+        }
+        return entry.isConfigured ? "tram.fill" : "plus.circle.fill"
     }
 }
 

@@ -40,11 +40,11 @@ ios/
     BoardView.swift                # preview board, deep-link target
   Widget/                          # NextDepartWidgets — iOS widget extension
     DeparturesWidgetBundle.swift
-    DeparturesWidget.swift         # intent configuration (provider lives in SharedKit)
+    DeparturesWidget.swift         # iOS widget declaration + supported families
     WidgetViews.swift              # small/medium/large views + placeholders
   WatchApp/                        # NextDepartWatch — minimal watchOS host app
   WatchWidget/                     # NextDepartWatchWidgets — watchOS widget extension
-    NextDepartWatchWidgets.swift   # intent configuration + accessory families
+    NextDepartWatchWidgets.swift   # watch widget declaration + supported families
     AccessoryViews.swift           # circular/rectangular/inline/corner views
   SharedTests/                     # unit test target
     SBBAPI+Logic tests             # URLProtocol stubs (httptest analogue), API fixtures
@@ -101,7 +101,9 @@ ios/
   - iOS medium: 4 rows; iOS large: 8 rows
   - watchOS accessory circular: minutes gauge; rectangular: 2–3 rows;
     inline: next departure; corner
-- **Deep link**: `widgetURL` opens the app focused on that station's board.
+- **Deep link**: `widgetURL` opens the app focused on that station's board on
+  iOS. The watch app is a minimal widget host with no station board, so watch
+  widgets launch it without navigating yet.
 - **Empty states**: "No departures", unconfigured hint, station-picker prompt.
 
 ### Adaptations from the CLI spec

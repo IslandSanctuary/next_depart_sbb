@@ -54,10 +54,18 @@ public struct DeparturesEntry: TimelineEntry {
         stationID.flatMap(DeepLink.stationURL(id:))
     }
 
+    /// Rows still ahead of the entry. Once every fetched departure has passed
+    /// it falls back to the full list so a delayed reload shows `now` instead
+    /// of an empty board.
+    public var upcomingRows: [DepartureRow] {
+        let upcoming = rows.filter { $0.date >= date }
+        return upcoming.isEmpty ? rows : upcoming
+    }
+
     /// The next departure still ahead of the entry, falling back to the first
     /// row so a delayed reload shows `now` instead of an empty board.
     public var nextRow: DepartureRow? {
-        rows.first(where: { $0.date >= date }) ?? rows.first
+        upcomingRows.first
     }
 
     public func replacingDate(_ date: Date) -> DeparturesEntry {
@@ -147,7 +155,8 @@ public struct DeparturesProvider: AppIntentTimelineProvider {
             let station = configuration.station
             return .sample(
                 stationID: station?.id ?? "8500010",
-                stationName: station?.name ?? "Basel SBB"
+                stationName: station?.name ?? "Basel SBB",
+                isPlaceholder: false
             )
         }
         return await entry(for: configuration)

@@ -5,6 +5,7 @@ import Foundation
 public struct StationEntity: AppEntity, Hashable {
     public static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Station")
     public static let defaultQuery = StationEntityQuery()
+    static let unknownNamePrefix = "Unknown station ("
 
     public let id: String
     public let name: String
@@ -39,10 +40,10 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
     private let cache: StationEntityCache
 
     public init() {
-        self.init(api: SBBAPI(), cache: StationEntityCache())
+        self.init(api: SBBAPI(), cache: .shared)
     }
 
-    init(api: SBBAPI, cache: StationEntityCache = StationEntityCache()) {
+    init(api: SBBAPI, cache: StationEntityCache = .shared) {
         self.api = api
         self.cache = cache
     }
@@ -64,7 +65,10 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
                 // filled in by the next successful search; until then the
                 // label makes the missing metadata obvious.
                 entities.append(
-                    StationEntity(id: identifier, name: "Unknown station (\(identifier))")
+                    StationEntity(
+                        id: identifier,
+                        name: "\(StationEntity.unknownNamePrefix)\(identifier))"
+                    )
                 )
             }
         }
@@ -102,6 +106,10 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
 /// without a request. It uses standard defaults for now; the host app will
 /// replace this with the shared App Group container in milestone 6.
 actor StationEntityCache {
+    /// One cache per process so concurrent query instances merge into the same
+    /// dictionary instead of overwriting each other's last write.
+    static let shared = StationEntityCache()
+
     private static let storageKey = "StationEntityCache.stations"
 
     private let defaults: UserDefaults

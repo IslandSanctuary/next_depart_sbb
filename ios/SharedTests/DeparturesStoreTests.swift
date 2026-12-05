@@ -114,6 +114,28 @@ final class DeparturesStoreTests: XCTestCase {
         XCTAssertTrue(second.error?.contains("HTTP 500") == true)
     }
 
+    func testSuccessfulFetchKeepsCachedNameWhenIntentNameIsFallback() async throws {
+        let store = makeStore()
+        let service = makeService(store: store)
+        try enqueueFixture("stationboard")
+        _ = await service.load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: Date(timeIntervalSince1970: 1_796_409_600)
+        )
+
+        try enqueueFixture("stationboard")
+        let refreshed = await service.load(
+            stationID: "8500010",
+            stationName: "Unknown station (8500010)",
+            now: Date(timeIntervalSince1970: 1_796_409_660)
+        )
+
+        XCTAssertEqual(refreshed.stationName, "Basel SBB")
+        let snapshot = await store.snapshot(for: "8500010")
+        XCTAssertEqual(snapshot?.stationName, "Basel SBB")
+    }
+
     func testSuccessfulFetchClearsPreviousError() async throws {
         URLProtocolStub.enqueue(statusCode: 500)
         let service = makeService(store: makeStore())

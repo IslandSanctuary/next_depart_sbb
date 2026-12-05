@@ -142,16 +142,28 @@ public struct DeparturesService: Sendable {
             let rows = DepartureLogic.timedDepartures(departures)
                 .prefix(limit)
                 .map(DepartureRow.init)
+
+            // The entity query labels stations it cannot resolve without a
+            // request. Keep the last known real name instead of overwriting it.
+            let cached = await store.snapshot(for: stationID)
+            let resolvedName: String
+            if stationName.hasPrefix(StationEntity.unknownNamePrefix),
+               let cachedName = cached?.stationName {
+                resolvedName = cachedName
+            } else {
+                resolvedName = stationName
+            }
+
             let snapshot = DeparturesSnapshot(
                 stationID: stationID,
-                stationName: stationName,
+                stationName: resolvedName,
                 rows: rows,
                 fetchedAt: now
             )
             await store.save(snapshot)
 
             return DeparturesWidgetData(
-                stationName: stationName,
+                stationName: resolvedName,
                 rows: rows,
                 fetchedAt: now,
                 error: nil
