@@ -1,3 +1,4 @@
+import AppIntents
 import SharedKit
 import SwiftUI
 import WidgetKit
@@ -6,6 +7,14 @@ import WidgetKit
 struct NextDepartWatchWidgetsBundle: WidgetBundle {
     var body: some Widget {
         NextDepartWatchWidget()
+    }
+}
+
+/// Re-exports SharedKit's App Intents into this extension's metadata, so
+/// watchOS registers the configurable complication.
+extension NextDepartWatchWidgetsBundle: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] {
+        [SharedKitAppIntentsPackage.self]
     }
 }
 

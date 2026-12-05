@@ -95,7 +95,10 @@ ios/
   can be restored without a request, including after a relaunch. Configuration
   suggestions come from the stations saved in the iOS host app; the standalone
   watch app has no saved list, so watch widgets suggest the names they resolved
-  during earlier searches instead.
+  during earlier searches instead. The intent lives in `SharedKit`, so each
+  widget bundle declares an `AppIntentsPackage` that includes
+  `SharedKitAppIntentsPackage`; this re-exports the metadata that iOS and
+  watchOS need to offer "Edit Widget" and the complication.
 - **Recovery parity with the TUI**: a failed fetch keeps the last good rows +
   `⚠` marker and error line, retried on the next reload — same contract as
   `tui.go`. Accessory families keep the rows and the warning marker; the
