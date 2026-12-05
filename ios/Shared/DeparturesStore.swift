@@ -46,25 +46,18 @@ public struct DeparturesSnapshot: Codable, Equatable, Sendable {
 /// in-memory station state. Snapshots live in the App Group container so the
 /// app's preview board and the widget extensions share them. Each station has
 /// its own key so separate widget provider instances cannot overwrite each
-/// other.
+/// other, and every read goes through defaults so deletes in another process
+/// are honored immediately.
 public actor DeparturesStore {
     static let storagePrefix = "DeparturesStore.snapshot."
 
     private let defaults: UserDefaults
-    private var snapshots: [String: DeparturesSnapshot]
 
     public init(defaults: UserDefaults = AppGroup.sharedDefaults()) {
         self.defaults = defaults
-        snapshots = [:]
     }
 
     public func snapshot(for stationID: String) -> DeparturesSnapshot? {
-        if let snapshot = snapshots[stationID] {
-            return snapshot
-        }
-
-        // Another provider/store in the same extension process may have saved
-        // this station after this actor was created.
         guard let data = defaults.data(forKey: Self.key(for: stationID)),
               let snapshot = try? JSONDecoder().decode(
                 DeparturesSnapshot.self,
@@ -72,12 +65,10 @@ public actor DeparturesStore {
               ) else {
             return nil
         }
-        snapshots[stationID] = snapshot
         return snapshot
     }
 
     public func save(_ snapshot: DeparturesSnapshot) {
-        snapshots[snapshot.stationID] = snapshot
         guard let data = try? JSONEncoder().encode(snapshot) else {
             return
         }
@@ -85,7 +76,6 @@ public actor DeparturesStore {
     }
 
     public func removeSnapshot(for stationID: String) {
-        snapshots.removeValue(forKey: stationID)
         defaults.removeObject(forKey: Self.key(for: stationID))
     }
 
@@ -148,7 +138,7 @@ public struct DeparturesService: Sendable {
             // request. Keep the last known real name instead of overwriting it.
             let cached = await store.snapshot(for: stationID)
             let resolvedName: String
-            if stationName.hasPrefix(StationEntity.unknownNamePrefix),
+            if StationEntity.isFallbackName(stationName),
                let cachedName = cached?.stationName {
                 resolvedName = cachedName
             } else {
@@ -161,6 +151,19 @@ public struct DeparturesService: Sendable {
                 rows: rows,
                 fetchedAt: now
             )
+
+            // Overlapping fetches are possible on the host app's board (pull to
+            // refresh, toolbar, and the 60 s loop). A slower, older request
+            // must not overwrite a snapshot that a newer request already saved.
+            let latest = await store.snapshot(for: stationID)
+            if let latest, latest.fetchedAt > now {
+                return DeparturesWidgetData(
+                    stationName: latest.stationName,
+                    rows: latest.rows,
+                    fetchedAt: latest.fetchedAt,
+                    error: nil
+                )
+            }
             await store.save(snapshot)
 
             return DeparturesWidgetData(
