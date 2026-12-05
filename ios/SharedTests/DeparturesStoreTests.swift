@@ -371,7 +371,7 @@ final class DeparturesStoreTests: XCTestCase {
             (
                 "future boundaries with duplicate time",
                 [300, -60, 600, 600],
-                [0, 301, 601]
+                [0, 31, 91, 151, 211, 271, 301, 331, 391, 451, 511, 571, 601]
             ),
         ]
 
@@ -390,6 +390,19 @@ final class DeparturesStoreTests: XCTestCase {
                 test.name
             )
         }
+    }
+
+    func testEntryDatesCoverEveryRoundedMinuteFlip() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let departure = now.addingTimeInterval(300)
+        let rows = [DepartureRow(line: "S3", direction: "Olten", date: departure)]
+
+        let dates = DeparturesRefreshSchedule.entryDates(now: now, rows: rows)
+        let labels = dates.filter { $0 < departure }.map {
+            DepartureLogic.roundedCountdown(until: departure, now: $0)
+        }
+
+        XCTAssertEqual(labels, ["5'", "4'", "3'", "2'", "1'", "0'"])
     }
 
     private func makeStore() -> DeparturesStore {

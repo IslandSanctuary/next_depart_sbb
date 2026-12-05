@@ -102,4 +102,31 @@ final class DepartureLogicTests: XCTestCase {
             )
         }
     }
+
+    func testRoundedCountdownTable() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cases: [(name: String, offset: TimeInterval, expected: String)] = [
+            ("two minutes fourteen", 134, "2'"),
+            ("two minutes thirty-three", 153, "3'"),
+            ("rounds down below the half minute", 149, "2'"),
+            ("rounds up at the half minute", 150, "3'"),
+            ("whole minute", 120, "2'"),
+            ("half a minute rounds up", 30, "1'"),
+            ("just under half a minute rounds down", 29, "0'"),
+            ("hour", 3_600, "60'"),
+            ("exactly now", 0, "now"),
+            ("past", -30, "now"),
+        ]
+
+        for test in cases {
+            XCTAssertEqual(
+                DepartureLogic.roundedCountdown(
+                    until: now.addingTimeInterval(test.offset),
+                    now: now
+                ),
+                test.expected,
+                test.name
+            )
+        }
+    }
 }
