@@ -142,6 +142,28 @@ Station lookup and departures come from the public
 Timetable data is provided by opentransportdata.swiss; real-time data is
 refreshed upstream roughly every 30 seconds.
 
+### Data licenses and attribution
+
+- The transport API itself is free software by
+  [Opendata.ch](https://opendata.ch/), licensed under the MIT license
+  ([source](https://gitlab.com/opendata.ch/Transport)). This project is not
+  affiliated with, or endorsed by, Opendata.ch, SBB, or opentransportdata.swiss.
+- The timetable and real-time data behind the API are published as open data on
+  [opentransportdata.swiss](https://opentransportdata.swiss/) and are governed
+  by its [terms of use](https://opentransportdata.swiss/en/terms-of-use). Those
+  terms require citing the source whenever the data is used, so this project
+  acknowledges: **Timetable data: opentransportdata.swiss**. The same citation
+  is shown inside the iOS app's About page.
+- The API asks clients to cache what they can; the CLI respects this by
+  refreshing at most once per interval (60 s by default) and rendering
+  countdowns locally between refreshes.
+
+## License
+
+The code in this repository is released under the [MIT license](LICENSE).
+The data licenses above apply to the timetable and real-time data the app
+displays; they are separate from the license of this code.
+
 ## Development
 
 Source layout:

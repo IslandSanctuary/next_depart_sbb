@@ -29,7 +29,7 @@ struct AboutView: View {
 
                 Section("Data") {
                     Text(
-                        "Timetable data comes from transport.opendata.ch and opentransportdata.swiss, the Swiss public transport open-data platform. No API key is required."
+                        "Timetable data: opentransportdata.swiss, published as open data and subject to its terms of use. Delivered through the transport.opendata.ch API by Opendata.ch. No API key is required."
                     )
                     if let url = URL(string: "https://transport.opendata.ch") {
                         Link("transport.opendata.ch", destination: url)
@@ -37,6 +37,17 @@ struct AboutView: View {
                     if let url = URL(string: "https://opentransportdata.swiss") {
                         Link("opentransportdata.swiss", destination: url)
                     }
+                    if let url = URL(
+                        string: "https://opentransportdata.swiss/en/terms-of-use"
+                    ) {
+                        Link("Data terms of use", destination: url)
+                    }
+                }
+
+                Section("License") {
+                    Text(
+                        "This app's code is released under the MIT license. The timetable data it displays is subject to the open-data terms of opentransportdata.swiss."
+                    )
                 }
 
                 Section("Widgets") {
