@@ -112,14 +112,15 @@ them over retyping the invocations.
   replace good data with an error state. Watch accessory families show the
   marker (rectangular also the error text); the other layouts have no room for
   a full error line.
-- **Widgets**: one fetch per timeline reload, countdowns via
-  `Text(timerInterval:)` so they tick without extra entries, `containerBackground`
-  for the widget surface, and real placeholder/redacted states. Timeline reload
-  budget is roughly every 15–30 minutes — do not try to poll faster. The intent,
-  `DeparturesEntry`, and `DeparturesProvider` live in
-  `Shared/DeparturesWidgetSupport.swift`, so the iOS and watchOS extensions share
-  one fetch, cache, and recovery path; only the family views and widget
-  declarations are per-platform.
+- **Widgets**: one fetch per timeline reload, countdowns show whole minutes
+  rounded to the nearest minute (`2:14` → `2'`, `2:33` → `3'`) and are refreshed
+  by a timeline entry at every rounding flip, so no seconds are shown.
+  `containerBackground` provides the widget surface, with real
+  placeholder/redacted states. Timeline reload budget is roughly every 15–30
+  minutes — do not try to poll faster. The intent, `DeparturesEntry`, and
+  `DeparturesProvider` live in `Shared/DeparturesWidgetSupport.swift`, so the iOS
+  and watchOS extensions share one fetch, cache, and recovery path; only the
+  family views and widget declarations are per-platform.
 - **App Intents metadata is per bundle**: because the widget configuration
   intent and `StationEntity` live in `SharedKit`, every widget bundle conforms
   to `AppIntentsPackage` and lists `SharedKitAppIntentsPackage` in

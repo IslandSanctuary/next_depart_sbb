@@ -81,4 +81,17 @@ public enum DepartureLogic {
         }
         return "\(Int(remaining / 60))'"
     }
+
+    /// Widget countdown: whole minutes rounded to the nearest minute, so
+    /// `2:14` renders as `2'` and `2:33` as `3'`. A departure in the past
+    /// reads `now`, matching the widget convention. The widget timeline adds
+    /// an entry at every rounding flip, so the label changes without showing
+    /// seconds.
+    public static func roundedCountdown(until departure: Date, now: Date = .now) -> String {
+        let remaining = departure.timeIntervalSince(now)
+        guard remaining > 0 else {
+            return "now"
+        }
+        return "\(Int((remaining / 60).rounded()))'"
+    }
 }

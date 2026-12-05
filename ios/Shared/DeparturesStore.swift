@@ -199,6 +199,10 @@ public enum DeparturesRefreshSchedule {
     public static let maximumInterval: TimeInterval = 30 * 60
     public static let departureGrace: TimeInterval = 60
     static let boundaryOffset: TimeInterval = 1
+    /// `roundedCountdown` flips just after a half-minute mark: 2:30 reads
+    /// `3'` and 2:29 reads `2'`. Entries at 0:29, 1:29, 2:29… before departure
+    /// therefore catch each flip exactly, without adding seconds to the view.
+    static let roundingFlipOffset: TimeInterval = 29
 
     public static func nextRefreshDate(
         now: Date,
@@ -212,21 +216,38 @@ public enum DeparturesRefreshSchedule {
     }
 
     /// Entry dates for one fetched timeline. The first entry is the fetch
-    /// itself; one extra entry per future departure advances the small family's
-    /// "next" row without another network request.
+    /// itself. One extra entry per future departure advances the small family's
+    /// "next" row, and entries at each rounded-minute flip keep the minute-only
+    /// countdown accurate without another network request.
     public static func entryDates(
         now: Date,
         rows: [DepartureRow]
     ) -> [Date] {
+        let horizon = nextRefreshDate(now: now, rows: rows)
         var dates = [now]
         var seen: Set<Date> = [now]
 
-        let boundaries = rows.map(\.date)
-            .filter { $0 > now }
-            .map { $0.addingTimeInterval(boundaryOffset) }
-            .sorted()
+        var boundaries: [Date] = []
+        for row in rows where row.date > now {
+            // Rows beyond the horizon appear only after a reload, so they need
+            // neither a departure-boundary entry nor minute flips here.
+            guard row.date <= horizon.addingTimeInterval(roundingFlipOffset) else {
+                continue
+            }
+            boundaries.append(row.date.addingTimeInterval(boundaryOffset))
 
-        for boundary in boundaries where seen.insert(boundary).inserted {
+            var offset = roundingFlipOffset
+            while true {
+                let boundary = row.date.addingTimeInterval(-offset)
+                guard boundary > now else {
+                    break
+                }
+                boundaries.append(boundary)
+                offset += 60
+            }
+        }
+
+        for boundary in boundaries.sorted() where seen.insert(boundary).inserted {
             dates.append(boundary)
         }
         return dates
