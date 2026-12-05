@@ -1,9 +1,9 @@
 # iOS + watchOS departure widgets for next_depart_sbb
 
-Status: milestone 5 (watchOS) complete — the minimal watch host app and the
-intent-configured accessory widget (circular gauge, rectangular rows, inline
-departure, corner countdown) share the iOS timeline provider, cache, and refresh
-schedule. Next up is the iOS host app.
+Status: milestone 6 (iOS host app) complete — the app manages saved stations
+(search/add/delete), previews a live departure board, links widgets into that
+board, and stores everything in the App Group container the widget extensions
+read. Next up is polish: asset catalog, README, and an optional CI build job.
 Companion to PR #5's Go TUI work; all Swift code lands in `ios/` — no Go files
 move or change. Project instructions, agents, and skills for the iOS work live in
 `ios/AGENTS.md` and `.opencode/`.
@@ -36,8 +36,11 @@ ios/
     DeepLink.swift                 # widget → app station URL contract
     Support/                       # Info.plist settings, App Group constants
   App/                             # NextDepart — iOS host app
-    StationList/                   # add (search) / delete stations, persisted via App Group
-    BoardView.swift                # preview board, deep-link target
+    AppModel.swift                 # saved stations, navigation, deep links
+    StationListView.swift          # saved stations, add/delete, empty state
+    AddStationView.swift           # debounced locations search sheet
+    BoardView.swift                # live preview board, deep-link target
+    AboutView.swift                # data credits and widget help
   Widget/                          # NextDepartWidgets — iOS widget extension
     DeparturesWidgetBundle.swift
     DeparturesWidget.swift         # iOS widget declaration + supported families
@@ -88,16 +91,18 @@ ios/
   budget (~15–30 min cadence) instead of fighting it.
 - **Configuration**: `StationEntity` + `DeparturesWidgetIntent` with an
   `@Parameter`; `entities(matching:)` performs the live locations search.
-  Resolved stations are cached in local defaults so identifiers can be restored
-  without a request, including after a relaunch. The cache and suggestion
-  source move to the shared App Group container when the host app's
-  saved-station list lands (milestone 6).
+  Resolved stations are cached in the shared App Group container so identifiers
+  can be restored without a request, including after a relaunch. Configuration
+  suggestions come from the stations saved in the iOS host app; the standalone
+  watch app has no saved list, so watch widgets suggest the names they resolved
+  during earlier searches instead.
 - **Recovery parity with the TUI**: a failed fetch keeps the last good rows +
   `⚠` marker and error line, retried on the next reload — same contract as
   `tui.go`. Accessory families keep the rows and the warning marker; the
   rectangular layout also shows the error text, while circular/inline/corner
-  only have room for the marker. Cache lives in `DeparturesStore` (standard
-  `UserDefaults` until the milestone-6 App Group move).
+  only have room for the marker. `DeparturesStore` keeps the snapshots in the
+  App Group container so the host app's preview board and the widget extensions
+  share the same last good data.
 - **Families**:
   - iOS small: next departure, big live countdown
   - iOS medium: 4 rows; iOS large: 8 rows
@@ -105,7 +110,8 @@ ios/
     inline: next departure; corner
 - **Deep link**: `widgetURL` opens the app focused on that station's board on
   iOS. The watch app is a minimal widget host with no station board, so watch
-  widgets launch it without navigating yet.
+  widgets launch it without navigating yet. If the linked station is not saved,
+  the board still opens and resolves the name from the shared entity cache.
 - **Empty states**: "No departures", unconfigured hint, station-picker prompt.
 
 ### Adaptations from the CLI spec
@@ -118,7 +124,8 @@ ios/
 ### Host apps
 
 - **iOS**: station management (search/add/delete, persisted via App Group so
-  widgets can suggest them), preview board view, about page crediting
+  widgets can suggest them), preview board view with the same fetch/recovery
+  contract as the widgets and a 60 s local refresh, about page crediting
   transport.opendata.ch / opentransportdata.swiss.
 - **watchOS**: minimal shell to host the widget extension (not a full app).
 
@@ -127,6 +134,11 @@ ios/
 - Deployment targets iOS 17 / watchOS 10 (App Intents widget configuration).
 - Bundle IDs under `com.islandsanctuary.…`; simulator builds need no signing,
   device builds need a team ID.
+- App Group `group.com.islandsanctuary.NextDepart` is declared in every target's
+  entitlements; it holds the saved station list, the entity cache, and the
+  departure snapshots. The iOS app + widget share one container and the watch
+  app + widget share another; the watch is standalone, so stations do not sync
+  between phone and watch.
 - Branch from `main` (independent of open PR #5 — `ios/` touches no Go code).
 - `xcodegen` installed via Homebrew; Xcode 16+ for building (XcodeGen's default
   `xcode16_0` project format cannot be opened by older releases).
@@ -148,6 +160,7 @@ Each milestone is its own commit; the repo stays buildable after every step
    deep link.
 5. **watchOS** — accessory-family widget + minimal watch host app.
 6. **iOS host app** — station management + preview board + App Group storage.
+   *Done.*
 7. **Polish** — asset catalog, placeholder/redacted previews, README section
    (build steps, screenshots), optional GitHub Actions macOS build job.
 
