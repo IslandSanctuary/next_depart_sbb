@@ -120,6 +120,15 @@ them over retyping the invocations.
   `Shared/DeparturesWidgetSupport.swift`, so the iOS and watchOS extensions share
   one fetch, cache, and recovery path; only the family views and widget
   declarations are per-platform.
+- **App Intents metadata is per bundle**: because the widget configuration
+  intent and `StationEntity` live in `SharedKit`, every widget bundle conforms
+  to `AppIntentsPackage` and lists `SharedKitAppIntentsPackage` in
+  `includedPackages`. Xcode then writes `Metadata.appintents/extract.packagedata`
+  into the extension. Without that re-export iOS treats the widget as
+  non-configurable (no "Edit Widget" in the long-press menu) and watchOS does
+  not register the complication. Put the conformance on the `@main` bundle type
+  so it survives dead-code stripping; check the built `.appex` for
+  `Metadata.appintents/extract.packagedata` after changing widget targets.
 - **watchOS bundles are flat**: a watch app's only rpath is `@executable_path`,
   so frameworks embed into the bundle root (`copy: {destination: wrapper}` in
   `project.yml`). Copying into `Frameworks/` makes the app abort at launch with

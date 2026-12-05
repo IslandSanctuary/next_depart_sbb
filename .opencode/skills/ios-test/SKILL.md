@@ -90,6 +90,17 @@ ls build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app/PlugIns
 
 **Pass:** `NextDepartWidgets.appex` is present.
 
+Also confirm the configuration intent metadata was re-exported from `SharedKit`
+(without it the widget has no "Edit Widget" action):
+
+```sh
+APPEX=build/DerivedData/Build/Products/Debug-iphonesimulator/NextDepart.app/PlugIns/NextDepartWidgets.appex
+test -s "$APPEX/Metadata.appintents/extract.packagedata"
+grep -q "SharedKit" "$APPEX/Metadata.appintents/extract.packagedata"
+```
+
+**Pass:** both commands exit 0.
+
 ## Case 5 — watchOS app launches and stays up
 
 This is the regression guard for the flat watch bundle layout: a framework copied
@@ -123,7 +134,21 @@ ls build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/
 ls build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/PlugIns/
 ```
 
-**Pass:** `NextDepartWatchWidgets.appex` is present.
+**Pass:** `NextDepartWatchWidgets.appex` is present. Also confirm the
+configuration metadata was re-exported from `SharedKit`, otherwise watchOS does
+not offer the complication:
+
+```sh
+APPEX=build/DerivedData/Build/Products/Debug-watchsimulator/NextDepartWatch.app/PlugIns/NextDepartWatchWidgets.appex
+test -s "$APPEX/Metadata.appintents/extract.packagedata"
+grep -q "SharedKit" "$APPEX/Metadata.appintents/extract.packagedata"
+xcrun simctl spawn "$WUDID" log show --last 2m --style compact \
+  --predicate 'process == "chronod"' 2>/dev/null \
+  | grep -q "NextDepart.watchkitapp"
+```
+
+**Pass:** the metadata commands exit 0 and `chronod` has registered the widget
+(the log mentions the app bundle and its accessory families).
 
 ## Case 7 — Live data parity (once the board renders departures)
 
