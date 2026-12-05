@@ -308,6 +308,34 @@ final class DeparturesStoreTests: XCTestCase {
         XCTAssertEqual(secondSnapshot, second)
     }
 
+    func testOlderFetchDoesNotOverwriteNewerSnapshot() async throws {
+        let store = makeStore()
+        let service = makeService(store: store)
+        let newerFetch = Date(timeIntervalSince1970: 1_796_409_600)
+
+        try enqueueFixture("stationboard")
+        let newer = await service.load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: newerFetch
+        )
+        XCTAssertEqual(newer.fetchedAt, newerFetch)
+
+        // A request that started earlier but finished later.
+        URLProtocolStub.enqueue(data: Data(#"{"stationboard":[]}"#.utf8))
+        let older = await service.load(
+            stationID: "8500010",
+            stationName: "Basel SBB",
+            now: newerFetch.addingTimeInterval(-30)
+        )
+
+        XCTAssertEqual(older.fetchedAt, newerFetch)
+        XCTAssertEqual(older.rows, newer.rows)
+        let snapshot = await store.snapshot(for: "8500010")
+        XCTAssertEqual(snapshot?.fetchedAt, newerFetch)
+        XCTAssertEqual(snapshot?.rows, newer.rows)
+    }
+
     func testRefreshScheduleTable() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let cases: [(name: String, offsets: [TimeInterval], expected: TimeInterval)] = [

@@ -54,7 +54,8 @@ targets:
     entitlements:
       path: App/NextDepart.entitlements
       properties:
-        com.apple.security.application-groups:
+        # Keep in sync with AppGroup.identifier in Shared/Support/AppGroup.swift.
+        com.apple.security.application-groups: &appGroup
           - group.com.islandsanctuary.NextDepart
     info:
       path: App/Info.plist
@@ -95,8 +96,7 @@ targets:
     entitlements:
       path: Widget/NextDepartWidgets.entitlements
       properties:
-        com.apple.security.application-groups:
-          - group.com.islandsanctuary.NextDepart
+        com.apple.security.application-groups: *appGroup
     info:
       path: Widget/Info.plist
       properties:
@@ -129,8 +129,7 @@ targets:
     entitlements:
       path: WatchApp/NextDepartWatch.entitlements
       properties:
-        com.apple.security.application-groups:
-          - group.com.islandsanctuary.NextDepart
+        com.apple.security.application-groups: *appGroup
     info:
       path: WatchApp/Info.plist
       properties:
@@ -158,8 +157,7 @@ targets:
     entitlements:
       path: WatchWidget/NextDepartWatchWidgets.entitlements
       properties:
-        com.apple.security.application-groups:
-          - group.com.islandsanctuary.NextDepart
+        com.apple.security.application-groups: *appGroup
     info:
       path: WatchWidget/Info.plist
       properties:

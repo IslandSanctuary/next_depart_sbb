@@ -36,13 +36,14 @@ public actor SavedStationsStore {
         self.defaults = defaults
     }
 
-    /// Saved stations sorted by name, with duplicates collapsed.
+    /// Saved stations sorted by name, with duplicates collapsed. A malformed
+    /// record is skipped instead of discarding the whole list.
     public func all() -> [SavedStation] {
         guard let data = defaults.data(forKey: Self.storageKey),
-              let decoded = try? JSONDecoder().decode([SavedStation].self, from: data) else {
+              let decoded = try? JSONDecoder().decode([LossyStation].self, from: data) else {
             return []
         }
-        return Self.normalized(decoded)
+        return Self.normalized(decoded.compactMap(\.station))
     }
 
     public func contains(id: String) -> Bool {
@@ -84,16 +85,32 @@ public actor SavedStationsStore {
 
     private static func normalized(_ stations: [SavedStation]) -> [SavedStation] {
         var seen = Set<String>()
-        return stations
-            .filter {
-                !$0.id.isEmpty && !$0.name.isEmpty && seen.insert($0.id).inserted
+        var normalized: [SavedStation] = []
+
+        for station in stations {
+            guard let valid = SavedStation.validated(id: station.id, name: station.name),
+                  seen.insert(valid.id).inserted else {
+                continue
             }
-            .sorted {
-                let order = $0.name.localizedStandardCompare($1.name)
-                if order == .orderedSame {
-                    return $0.id < $1.id
-                }
-                return order == .orderedAscending
+            normalized.append(valid)
+        }
+
+        return normalized.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            if order == .orderedSame {
+                return $0.id < $1.id
             }
+            return order == .orderedAscending
+        }
+    }
+}
+
+/// Decodes one element of the persisted array without letting a bad record
+/// poison its neighbours.
+private struct LossyStation: Decodable {
+    let station: SavedStation?
+
+    init(from decoder: Decoder) throws {
+        station = try? SavedStation(from: decoder)
     }
 }

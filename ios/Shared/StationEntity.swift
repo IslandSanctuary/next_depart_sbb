@@ -7,6 +7,12 @@ public struct StationEntity: AppEntity, Hashable {
     public static let defaultQuery = StationEntityQuery()
     static let unknownNamePrefix = "Unknown station ("
 
+    /// True for the placeholder label assigned when a station's real name is
+    /// not cached. The board uses it to keep a previously resolved name.
+    public static func isFallbackName(_ name: String) -> Bool {
+        name.hasPrefix(unknownNamePrefix)
+    }
+
     public let id: String
     public let name: String
 
@@ -87,11 +93,21 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
 
     /// The stations saved in the host app, sorted by name. These are the
     /// configuration suggestions; searching in the picker still hits the live
-    /// locations endpoint for any other station.
+    /// locations endpoint for any other station. The watch app is standalone
+    /// and cannot read the phone's container, so on watchOS the names this
+    /// widget resolved during earlier searches stand in for the saved list.
     public func suggestedEntities() async throws -> [StationEntity] {
-        await savedStations.all().map {
+        let saved = await savedStations.all().map {
             StationEntity(id: $0.id, name: $0.name)
         }
+        #if os(watchOS)
+        guard saved.isEmpty else {
+            return saved
+        }
+        return await cache.all()
+        #else
+        return saved
+        #endif
     }
 
     public func entities(matching string: String) async throws -> [StationEntity] {
@@ -116,20 +132,19 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
 /// A small persistent station directory used to resolve entity identifiers
 /// without a request. It lives in the same App Group container as the saved
 /// station list, so names resolved in the widgets are available to the host
-/// app too.
+/// app too. Reads go to defaults rather than an in-memory copy so another
+/// process's writes are visible without a relaunch.
 actor StationEntityCache {
-    /// One cache per process so concurrent query instances merge into the same
-    /// dictionary instead of overwriting each other's last write.
+    /// One instance per process so concurrent query instances serialize their
+    /// read-merge-write of the persisted directory.
     static let shared = StationEntityCache()
 
     private static let storageKey = "StationEntityCache.stations"
 
     private let defaults: UserDefaults
-    private var namesByID: [String: String]
 
     init(defaults: UserDefaults = AppGroup.sharedDefaults()) {
         self.defaults = defaults
-        namesByID = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
     }
 
     func store(_ matches: [StationMatch]) {
@@ -138,13 +153,30 @@ actor StationEntityCache {
             return
         }
 
+        var names = storedNames()
         for match in valid {
-            namesByID[match.id] = match.name
+            names[match.id] = match.name
         }
-        defaults.set(namesByID, forKey: Self.storageKey)
+        defaults.set(names, forKey: Self.storageKey)
     }
 
     func entity(for id: String) -> StationEntity? {
-        namesByID[id].map { StationEntity(id: id, name: $0) }
+        storedNames()[id].map { StationEntity(id: id, name: $0) }
+    }
+
+    func all() -> [StationEntity] {
+        storedNames()
+            .map { StationEntity(id: $0.key, name: $0.value) }
+            .sorted {
+                let order = $0.name.localizedStandardCompare($1.name)
+                if order == .orderedSame {
+                    return $0.id < $1.id
+                }
+                return order == .orderedAscending
+            }
+    }
+
+    private func storedNames() -> [String: String] {
+        defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
     }
 }

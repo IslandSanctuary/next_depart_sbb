@@ -114,12 +114,37 @@ final class SavedStationsStoreTests: XCTestCase {
     func testDuplicateAndInvalidStoredEntriesAreCollapsed() async throws {
         let stored = [
             SavedStation(id: "8500010", name: "Basel SBB"),
-            SavedStation(id: "8500010", name: "Basel SBB"),
+            SavedStation(id: " 8500010 ", name: " Basel SBB "),
             SavedStation(id: "", name: "Nowhere"),
             SavedStation(id: "8590140", name: "Basel, Peter-Merian"),
+            SavedStation(id: "   ", name: "Blank"),
         ]
         defaults.set(
             try JSONEncoder().encode(stored),
+            forKey: SavedStationsStore.storageKey
+        )
+
+        let stations = await makeStore().all()
+
+        XCTAssertEqual(
+            stations,
+            [
+                SavedStation(id: "8500010", name: "Basel SBB"),
+                SavedStation(id: "8590140", name: "Basel, Peter-Merian"),
+            ]
+        )
+    }
+
+    func testMalformedStoredRecordDoesNotDiscardValidOnes() async {
+        let json = #"""
+        [
+          {"id":"8500010","name":"Basel SBB"},
+          {"id":123,"name":true},
+          {"id":"8590140","name":"Basel, Peter-Merian"}
+        ]
+        """#
+        defaults.set(
+            Data(json.utf8),
             forKey: SavedStationsStore.storageKey
         )
 
