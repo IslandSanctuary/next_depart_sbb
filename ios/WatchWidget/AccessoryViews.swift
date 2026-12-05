@@ -99,6 +99,11 @@ private struct AccessoryRectangularView: View {
             } else if rows.isEmpty {
                 Text(emptyMessage(for: entry))
                     .font(.caption)
+                if let error = entry.error {
+                    Text(error)
+                        .font(.caption2)
+                        .lineLimit(1)
+                }
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     AccessoryRow(row: row, reference: entry.date)
@@ -152,7 +157,10 @@ private struct AccessoryInlineView: View {
                 + directionText(for: next)
                 + countdownText(for: next)
         } else {
-            Text("Next Depart: \(emptyMessage(for: entry).lowercased())")
+            Text(
+                "Next Depart: \(warningPrefix)"
+                    + "\(emptyMessage(for: entry).lowercased())"
+            )
         }
     }
 
@@ -195,7 +203,7 @@ private struct AccessoryCornerView: View {
                         .lineLimit(1)
                 }
         } else {
-            Text(emptyMessage(for: entry))
+            Text("\(warningPrefix)\(emptyMessage(for: entry))")
                 .font(.caption2)
                 .lineLimit(1)
                 .widgetLabel {

@@ -94,8 +94,10 @@ ios/
   saved-station list lands (milestone 6).
 - **Recovery parity with the TUI**: a failed fetch keeps the last good rows +
   `⚠` marker and error line, retried on the next reload — same contract as
-  `tui.go`. Cache lives in `DeparturesStore` (standard `UserDefaults` until the
-  milestone-6 App Group move).
+  `tui.go`. Accessory families keep the rows and the warning marker; the
+  rectangular layout also shows the error text, while circular/inline/corner
+  only have room for the marker. Cache lives in `DeparturesStore` (standard
+  `UserDefaults` until the milestone-6 App Group move).
 - **Families**:
   - iOS small: next departure, big live countdown
   - iOS medium: 4 rows; iOS large: 8 rows
