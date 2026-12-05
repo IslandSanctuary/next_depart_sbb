@@ -19,6 +19,7 @@ go.work.sum
 ios/*.xcodeproj
 ios/*.xcworkspace
 ios/**/Info.plist
+ios/**/*.entitlements
 ios/**/xcuserdata/
 ios/build/
 ios/DerivedData/

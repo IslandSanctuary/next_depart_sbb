@@ -38,17 +38,24 @@ public struct StationEntity: AppEntity, Hashable {
 public struct StationEntityQuery: EntityStringQuery, Sendable {
     private let api: SBBAPI
     private let cache: StationEntityCache
+    private let savedStations: SavedStationsStore
 
     public init() {
-        self.init(api: SBBAPI(), cache: .shared)
+        self.init(api: SBBAPI(), cache: .shared, savedStations: SavedStationsStore())
     }
 
-    init(api: SBBAPI, cache: StationEntityCache = .shared) {
+    init(
+        api: SBBAPI,
+        cache: StationEntityCache = .shared,
+        savedStations: SavedStationsStore = SavedStationsStore()
+    ) {
         self.api = api
         self.cache = cache
+        self.savedStations = savedStations
     }
 
     public func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        let saved = await savedStations.all()
         var seen = Set<String>()
         var entities: [StationEntity] = []
 
@@ -58,7 +65,9 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
                 continue
             }
 
-            if let cached = await cache.entity(for: identifier) {
+            if let station = saved.first(where: { $0.id == identifier }) {
+                entities.append(StationEntity(id: station.id, name: station.name))
+            } else if let cached = await cache.entity(for: identifier) {
                 entities.append(cached)
             } else {
                 // Never block configuration on the network. A name can be
@@ -76,11 +85,13 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
         return entities
     }
 
-    /// Returns every station resolved during this app's searches, sorted by
-    /// name. The host app's saved-station list will become the primary source
-    /// once App Group storage lands.
+    /// The stations saved in the host app, sorted by name. These are the
+    /// configuration suggestions; searching in the picker still hits the live
+    /// locations endpoint for any other station.
     public func suggestedEntities() async throws -> [StationEntity] {
-        await cache.all()
+        await savedStations.all().map {
+            StationEntity(id: $0.id, name: $0.name)
+        }
     }
 
     public func entities(matching string: String) async throws -> [StationEntity] {
@@ -103,8 +114,9 @@ public struct StationEntityQuery: EntityStringQuery, Sendable {
 }
 
 /// A small persistent station directory used to resolve entity identifiers
-/// without a request. It uses standard defaults for now; the host app will
-/// replace this with the shared App Group container in milestone 6.
+/// without a request. It lives in the same App Group container as the saved
+/// station list, so names resolved in the widgets are available to the host
+/// app too.
 actor StationEntityCache {
     /// One cache per process so concurrent query instances merge into the same
     /// dictionary instead of overwriting each other's last write.
@@ -115,7 +127,7 @@ actor StationEntityCache {
     private let defaults: UserDefaults
     private var namesByID: [String: String]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppGroup.sharedDefaults()) {
         self.defaults = defaults
         namesByID = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
     }
@@ -134,17 +146,5 @@ actor StationEntityCache {
 
     func entity(for id: String) -> StationEntity? {
         namesByID[id].map { StationEntity(id: id, name: $0) }
-    }
-
-    func all() -> [StationEntity] {
-        namesByID
-            .map { StationEntity(id: $0.key, name: $0.value) }
-            .sorted {
-                let order = $0.name.localizedStandardCompare($1.name)
-                if order == .orderedSame {
-                    return $0.id < $1.id
-                }
-                return order == .orderedAscending
-            }
     }
 }

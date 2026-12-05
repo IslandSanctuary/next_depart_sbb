@@ -51,6 +51,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: App/NextDepart.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.islandsanctuary.NextDepart
     info:
       path: App/Info.plist
       properties:
@@ -87,6 +92,11 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1,2"
+    entitlements:
+      path: Widget/NextDepartWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.islandsanctuary.NextDepart
     info:
       path: Widget/Info.plist
       properties:
@@ -116,6 +126,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.islandsanctuary.NextDepart.watchkitapp
         TARGETED_DEVICE_FAMILY: "4"
         CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: WatchApp/NextDepartWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.islandsanctuary.NextDepart
     info:
       path: WatchApp/Info.plist
       properties:
@@ -140,6 +155,11 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "4"
+    entitlements:
+      path: WatchWidget/NextDepartWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.islandsanctuary.NextDepart
     info:
       path: WatchWidget/Info.plist
       properties:
